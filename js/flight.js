@@ -206,7 +206,9 @@ class DroneSim {
     const qi = Q.inv(this.q), wind = this.windAt(this.p), va = Q.rot(qi, V.sub(this.v, wind)); this.wind = wind; this.airspeed = V.len(va);
     // motors and battery
     const F = [0, 0, 0], M = [0, 0, 0], h = dt / 4; let Ib = 0; this.vmeas += (this.vbat - this.vmeas) * Math.min(1, dt / 0.05);
-    const near = Math.max(0.5 * rt.R, this.agl + 0.03); this.ground = this.agl < 6 * rt.R && this.up[2] > 0.7 ? Math.min(1.28, 1 / (1 - (rt.R / (4 * near)) ** 2)) : 1;
+    // ground effect after Cheeseman and Bennett: height of the rotors themselves, and it fades with speed
+    const near = Math.max(0.5 * rt.R, this.agl + b.motors[0].z - this.belly), v2 = (va[0] * va[0] + va[1] * va[1]) * 2 * rho * rt.A * N / (b.mass * this.env.gravity);
+    this.ground = this.agl < 6 * rt.R && this.up[2] > 0.7 ? 1 / (1 - (rt.R / (4 * near)) ** 2 / (1 + v2)) : 1;
     let spin = 0, vrs = 0;
     for (let i = 0; i < N; i++) {
       const m = b.motors[i], r = [m.x - b.com[0], m.y - b.com[1], m.z - b.com[2]], vr = V.add(va, V.cross(this.om, r)); let w = this.w[i];
@@ -218,6 +220,7 @@ class DroneSim {
         I = on ? clamp((u * this.vbat - w / rt.kv) / rt.r, -0.5 * rt.maxA, Math.min(rt.maxA, this.escA)) : 0; this.duty[i] = u;
         const drag = rho * rt.kQ * fQ * w * w * this.health[i] + rt.kt * rt.i0 * Math.min(1, w / 20); w = Math.max(0, w + (rt.kt * I - drag) / rt.J * h);
       }
+      M[2] -= m.dir * rt.J * (w - this.w[i]) / dt; // speeding a rotor up twists the frame the other way
       this.w[i] = w; this.amps[i] = I; Ib += Math.max(-2, this.duty[i] * I);
       let T = rho * rt.kT * w * w * fT * this.health[i]; const vh = Math.sqrt(Math.max(1e-6, T) / (2 * rho * rt.A)), x = -vr[2] / vh, side = Math.hypot(vr[0], vr[1]);
       if (x > 0.5 && x < 1.7 && side < vh && T > 0.1) { const k = Math.sin(Math.PI * (x - 0.5) / 1.2) * (1 - side / vh); T *= 1 - k * (0.22 + 0.10 * gauss()); vrs = Math.max(vrs, k); }
@@ -250,8 +253,8 @@ class DroneSim {
     this.bang = { n: (this.bang ? this.bang.n : 0) + 1, j };
     this.impact = Math.max(this.impact, j);
     if (this.t - (this.lastHit || -9) > 0.4) { this.lastHit = this.t; if (j > 1.2) this.say('hit', `Hit something at ${j.toFixed(1)} m/s`); }
-    const lim = this.b.guard ? 5 : 2.4; if (!this.env.damage || j < lim) return;
-    const d = Q.rot(Q.inv(this.q), V.sub(this.predV, this.v)); let bi = 0, bv = -9; this.b.motors.forEach((m, i) => { const s = m.x * d[0] + m.y * d[1]; if (s > bv) { bv = s; bi = i; } });
+    const d = Q.rot(Q.inv(this.q), V.sub(this.predV, this.v)), lim = (this.b.guard ? 5 : 2.4) * (d[2] < -0.85 * j ? 2 : 1); if (!this.env.damage || j < lim) return; // landing flat on its legs, the propellers touch nothing at first
+    let bi = 0, bv = -9; this.b.motors.forEach((m, i) => { const s = m.x * d[0] + m.y * d[1]; if (s > bv) { bv = s; bi = i; } });
     if (this.health[bi] > 0.2) { this.health[bi] = j > lim * 1.8 ? 0 : 0.7; this.say('stop', this.health[bi] ? 'A propeller is chipped' : 'A propeller broke off'); }
   }
 }

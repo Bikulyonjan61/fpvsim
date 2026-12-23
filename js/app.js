@@ -13,6 +13,9 @@ function sample() {
       o('building', [22, 9, 0], -90, { w: 9, d: 7, floors: 2 }), o('tree', [5, 9, 0]), o('tree', [17, 1.5, 0], 40, { kind: 'pine' }), o('tree', [-6, -9, 0], 80), o('tree', [-13, 2, 0], 10, { kind: 'pine' }), o('tree', [12, -14, 0], 130, { leaf: '#5f8a3a' }), o('hill', [-20, -16, 0]),
       o('crate', [3.4, -3.2, 0], 15), o('crate', [4.1, -3.4, 0], 40), o('carton', [3.45, -3.2, 0.6], 25), o('carton', [2.1, 1.7, 0], 65), o('barrel', [2.5, -4.3, 0]), o('gate', [6, 0, 0]), o('fan', [0, 7, 0], -20), o('pole', [8, -4, 0], 90)] };
 }
+/* What a new visitor gets: the stunt drone at the training ground. */
+const first = () => Object.assign(sample(), { base: 2, drone: P.FLEET.stunt.make(), pick: 'stunt', place: 'school', objects: L.objects('school'), env: clone(L.PLACES.school.env) });
+const plain = p => JSON.stringify(p, (k, v) => k === 'id' ? undefined : v); // the same thing with other ids counts as the same
 let proj, hist = [], hi = -1, tab = 'world', sel = { k: 'env' }, fly = null;
 function valid(p) { return p && p.v === 1 && Array.isArray(p.objects) && p.drone && Array.isArray(p.drone.parts) && P.FRAMES[p.drone.frame] && P.MOTORS[p.drone.motor] && P.PROPS[p.drone.prop] && p.objects.every(o => W.TYPES[o.type]) && p.drone.parts.every(x => P.PARTS[x.type]) && p.env; }
 let warned = false;
@@ -397,7 +400,7 @@ function events() {
     if (d.tab) setTab(d.tab); else if (d.drone) pickDrone(d.drone); else if (d.world) pickWorld(d.world); else if (d.panel) togglePanel(d.panel); else if (b.id === 'full') setFull(!full); else if (b.id === 'fullx') setFull(false); else if (d.add) addObj(d.add); else if (d.part) addPart(d.part); else if (d.sel) select(d.sel === 'env' || d.sel === 'drone' ? { k: d.sel } : { k: tab === 'drone' ? 'part' : 'obj', id: d.sel }); else if (d.tool) { tool = d.tool; attach(); viewbar(); } else if (d.view) { fly.view = d.view; viewbar(); }
     else if (d.do) { ACT[d.do](); if (fly && d.do !== 'csv') { panels(); if (!matchMedia('(pointer:coarse)').matches) ren.domElement.focus({ preventScroll: true }); } }
     else if (b.id === 'undo') travel(-1); else if (b.id === 'redo') travel(1); else if (b.id === 'fly') fly ? stopFly() : startFly();
-    else if (d.file) { $('#file').open = false; if (d.file === 'help') $('#help').showModal(); if (d.file === 'save') saveFile('drone-project.json', JSON.stringify({ proj })); if (d.file === 'new') { if (fly) stopFly(); proj = sample(); sel = { k: 'env' }; refresh(true); commit(); toast('Sample loaded. Undo brings your project back.'); } }
+    else if (d.file) { $('#file').open = false; if (d.file === 'help') $('#help').showModal(); if (d.file === 'save') saveFile('drone-project.json', JSON.stringify({ proj })); if (d.file === 'new') { if (fly) stopFly(); proj = first(); sel = { k: 'env' }; refresh(true); commit(); toast('Sample loaded. Undo brings your project back.'); } }
   });
   $('#pick').addEventListener('change', e => { pickDrone(e.target.value); e.target.blur(); ren.domElement.focus({ preventScroll: true }); });
   $('#where').addEventListener('change', e => { pickWorld(e.target.value); e.target.value = proj.place; e.target.blur(); ren.domElement.focus({ preventScroll: true }); });
@@ -432,7 +435,8 @@ function upgrade(p) { // fill in what a saved project leaves out
   p.drone.parts.forEach(x => { const d = P.PARTS[x.type]; if (d.models && !d.models[x.model]) x.model = d.def; }); return p;
 }
 g.App = {
-  start(o) { g.Sound.init(); T = g.THREE; OC = o.OrbitControls; TC = o.TransformControls; let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* start fresh */ } proj = saved && valid(tidy(saved.proj)) ? saved.proj : sample(); upgrade(proj); init3D(); events(); setTab('world'); applyEnv(); commit(); try { const h = JSON.parse(localStorage.getItem(KEY + '-panels')); if (h) { hidden.left = !!h.left; hidden.right = !!h.right; } } catch (e) { /* both shown */ } layout(); if (g.Phone) g.Phone.start(phoneApi); if (g.Pocket) g.Pocket.start(phoneApi); $('#boot') && ($('#boot').textContent = 'Loading the physics'); buttons(); },
+  start(o) { g.Sound.init(); T = g.THREE; OC = o.OrbitControls; TC = o.TransformControls; let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* start fresh */ } proj = saved && valid(tidy(saved.proj)) ? saved.proj : first(); upgrade(proj); if (!proj.base) { if (plain(proj) === plain(upgrade(sample()))) proj = upgrade(first()); proj.base = 2; } // saved before the defaults changed, and never edited: use the new ones
+    init3D(); events(); setTab('world'); applyEnv(); commit(); try { const h = JSON.parse(localStorage.getItem(KEY + '-panels')); if (h) { hidden.left = !!h.left; hidden.right = !!h.right; } } catch (e) { /* both shown */ } layout(); if (g.Phone) g.Phone.start(phoneApi); if (g.Pocket) g.Pocket.start(phoneApi); $('#boot') && ($('#boot').textContent = 'Loading the physics'); buttons(); },
   physicsReady(r) { R = r; $('#boot') && $('#boot').remove(); buttons(); },
   _: { drawFlight, follow: p => follow(p), sky: () => sky, floor: () => floor, get proj() { return proj; }, get fly() { return fly; }, setTab, startFly, stopFly, select, commit, refresh, physics, addObj, addPart, get scen() { return scen; }, pickWorld, pickDrone, ren: () => ren, world: () => world, hud, camW: () => camW, orbW: () => orbW },
 };
