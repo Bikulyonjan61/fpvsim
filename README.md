@@ -15,13 +15,6 @@ Fly FPV drones in your browser. Nothing to install.
 
 **On the phone alone.** Open the website on the phone, choose a world and a drone, and tap **Fly**. Two joysticks appear over the picture.
 
-## Put it online with GitHub Pages
-
-1. Make a new **public** repository on GitHub.
-2. Choose **Add file > Upload files** and drag in everything that is inside this folder (`index.html` must be at the top level, not inside another folder). Commit.
-3. Open **Settings > Pages**. Under **Build and deployment**, choose **Deploy from a branch**, then `main` and `/ (root)`. Save.
-4. After a minute or two the site is at `https://YOUR-NAME.github.io/YOUR-REPOSITORY/`.
-
 There is no build step. The phone controller needs the published https address. It cannot work when `index.html` is opened straight from the disk; everything else can.
 
 ## How the phone link works
