@@ -136,7 +136,8 @@ class DroneSim {
     else if (Math.abs(vz) > 0.05 || a) sp.p[2] = e[2] + this.v[2] * 0.3; else vz = clamp(1.4 * (sp.p[2] - e[2]), -1.8, 2.8);
     const ca = this.ca; { // the wanted speed changes with a limited, smooth push, so the drone leans over and back in one sweep
       const c = this.vc || (this.vc = [this.v[0], this.v[1]]), T = this.braking ? 0.05 : 0.14, m = this.braking ? 9 : (this.stopping && hold ? 3.5 : 5) * Math.max(1, Math.tan(tune.tilt * Math.PI / 180) / 0.625);
-      let wx = (vx - c[0]) / (2 * T), wy = (vy - c[1]) / (2 * T); const l = Math.hypot(wx, wy); if (l > m) { wx *= m / l; wy *= m / l; }
+      const K = pilot && !this.braking && Math.hypot(vx, vy) >= Math.hypot(c[0], c[1]) ? 1 : 2 * T; // speeding up eases into the wanted speed, so the drone does not dive forward and then snap level
+      let wx = (vx - c[0]) / K, wy = (vy - c[1]) / K; const l = Math.hypot(wx, wy); if (l > m) { wx *= m / l; wy *= m / l; }
       ca[0] += (wx - ca[0]) * dt / T; ca[1] += (wy - ca[1]) * dt / T; c[0] += ca[0] * dt; c[1] += ca[1] * dt; vx = c[0]; vy = c[1];
     }
     const air = this.agl > 0.05 || !this.contact, lean = this.avoiding && this.avoid.flat ? Math.min(14, tune.tilt) : tune.tilt, at = Math.tan(lean * Math.PI / 180) * G; // a flat lidar looks into the ground when the drone leans far

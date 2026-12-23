@@ -17,7 +17,7 @@ function press(b) {
 function leave() { sticks.release(); $('pkmenu').hidden = true; api.press('stop'); S.leaveFull(); paint(); }
 /* A swipe from the edge means Back on Android, and thumbs do that by accident. It does not leave the page in the middle of a flight. */
 function guardBack() { if (S.IOS || guard) return; guard = true; history.pushState({ fly: 1 }, ''); }
-addEventListener('popstate', () => { if (!on) return; guard = false; sticks.release(); if (!st || !st.fly) return; if (st.armed) { guardBack(); api.toast('Still flying. Land before you leave.'); } else leave(); });
+addEventListener('popstate', () => { if (!on) return; guard = false; sticks.release(); st = api.state(); if (!st.fly) return; if (st.armed) { guardBack(); api.toast('Still flying. Land before you leave.'); } else leave(); });
 
 function fill(sel, from, now) { const e = $(sel); if (!e.options.length) for (const k in from) e.add(new Option(from[k].name, k)); if (e.value !== now) e.value = now; put(sel + 'a', from[now].about); }
 function paint() {
@@ -42,7 +42,7 @@ function wire() {
   $('pked').onclick = () => { try { sessionStorage.setItem(MEM, '1'); } catch (e) { /* for now only */ } set(false); }; $('simple').onclick = () => { try { sessionStorage.removeItem(MEM); } catch (e) { /* fine */ } api.press('stop'); api.home(); set(true); };
   const air = $('pkair'), stop = e => { if (e.cancelable) e.preventDefault(); }; for (const t of ['touchstart', 'touchmove']) air.addEventListener(t, e => { if (!e.target.closest('button') && !e.target.closest('.sheet')) stop(e); }, { passive: false });
   for (const t of ['gesturestart', 'dblclick', 'contextmenu', 'selectstart']) document.addEventListener(t, e => { if (on && !e.target.closest('select')) e.preventDefault(); });
-  addEventListener('resize', () => sticks.release()); document.addEventListener('visibilitychange', () => { if (!on) return; sticks.release(); if (document.hidden && st && st.fly && !st.paused) { api.press('pause'); paint(); } }); for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, () => { sticks.release(); if (on) setTimeout(paint, 50); });
+  addEventListener('resize', () => sticks.resized()); document.addEventListener('visibilitychange', () => { if (!on) return; sticks.release(); if (document.hidden && st && st.fly && !st.paused) { api.press('pause'); paint(); } }); for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, () => { if (on) setTimeout(paint, 50); });
 }
 let stay = false; try { stay = sessionStorage.getItem(MEM) === '1'; } catch (e) { /* start simple */ }
 g.Pocket = {

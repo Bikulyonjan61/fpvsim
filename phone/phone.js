@@ -43,8 +43,8 @@ function sticks(force) { // at most 60 messages a second while moving, at least 
   if (!live) return; const m = T.read(speed), j = JSON.stringify(m), t = now(); if (!force && j === last && t - lastAt < 45) return; if (!force && t - lastAt < 15) { if (!due) due = setTimeout(() => { due = 0; sticks(); }, 16); return; } last = j; lastAt = t; send(Object.assign({ t: 's', n: ++n }, m));
 }
 setInterval(() => { sticks(); tend(); }, 50);
-for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, () => { T.release(); paint(); });
-addEventListener('resize', () => T.release()); // the sticks moved under the thumbs
+for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, paint);
+addEventListener('resize', () => T.resized()); // the sticks may have moved under the thumbs
 
 /* A swipe from the edge means Back on Android, and thumbs do that by accident. It does not leave the page while the motors run. */
 let guard = false; const guardBack = () => { if (S.IOS || guard) return; guard = true; history.pushState({ fly: 1 }, ''); };
