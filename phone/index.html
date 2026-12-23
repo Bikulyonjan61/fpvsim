@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drone controller</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1e2022">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Drone">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<style>
+:root{color-scheme:dark;--deep:#1e2022;--field:#3b3e43;--ink:#e9eaeb;--dim:#a9adb2;--blue:#4a86d0;--hot:#f08a35;--ok:#69b578;--bad:#ef6a5b;--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0;min-width:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}
+[hidden]{display:none!important}
+html,body{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;background:var(--deep);color:var(--ink);font:500 15px/1.2 -apple-system,system-ui,Roboto,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+#app{position:absolute;inset:0;display:grid;grid-template:auto 1fr/minmax(0,1fr) 318px minmax(0,1fr);grid-template-areas:"top top top" "l mid r";padding:calc(var(--t) + 6px) var(--r) 0 var(--l)}
+#top{grid-area:top;display:flex;align-items:center;gap:16px;padding:0 12px 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#link{display:flex;align-items:center;gap:7px;flex:1;overflow:hidden;text-overflow:ellipsis}#link i{flex:none;width:11px;height:11px;border-radius:50%;background:var(--bad)}#link.ok i{background:var(--ok)}#link.wait i{background:var(--hot)}
+#top b{font-weight:600;font-size:17px}#top small{color:var(--dim);font-size:13px;margin-right:4px}
+.zone{position:relative}#zl{grid-area:l}#zr{grid-area:r}
+.base{position:absolute;left:50%;top:50%;width:156px;height:156px;margin:-78px;border-radius:50%;background:#2b2e32;border:2px solid #5b6068;pointer-events:none}
+.base::before,.base::after{content:"";position:absolute;background:#474b51}.base::before{left:50%;top:14px;bottom:14px;width:2px;margin-left:-1px}.base::after{top:50%;left:14px;right:14px;height:2px;margin-top:-1px}
+.knob{position:absolute;z-index:1;left:50%;top:50%;width:68px;height:68px;margin:-34px;border-radius:50%;background:#d8dbde}.on .knob{background:var(--hot)}.on .base{border-color:var(--hot)}
+.zone p{position:absolute;left:0;right:0;bottom:calc(var(--b) + 4px);text-align:center;color:var(--dim);font-size:13px;pointer-events:none}
+#mid{grid-area:mid;display:grid;grid-template-columns:repeat(3,1fr);line-height:1.1;grid-auto-rows:minmax(44px,54px);gap:6px;align-content:center;padding-bottom:calc(var(--b) + 4px)}
+button{font:inherit;color:inherit;background:var(--field);border:0;border-radius:9px;padding:2px 6px;position:relative;overflow:hidden}
+#fs{flex:none;min-height:34px;padding:0 12px;font-size:13px;background:var(--blue)}#fs.down{background:#6a9ddb}
+button.down{background:#5a5f66}button.lit{background:var(--blue)}button.dead{opacity:.4}
+#kill{grid-column:span 2}#go{grid-column:span 2;background:var(--hot);color:#231403;font-weight:700;font-size:18px}#go.down{background:#ffa050}
+#kill{background:#7c2f27}.hold::after{content:"";position:absolute;inset:0;background:#ffffff40;transform:scaleX(0);transform-origin:left}.hold.down::after{transform:scaleX(1);transition:transform .7s linear}
+.hold.down{background:var(--field)}#kill.down{background:#7c2f27}
+#say{position:absolute;left:50%;top:calc(var(--t) + 40px);transform:translateX(-50%);max-width:92%;background:#111d;border-radius:8px;padding:8px 14px;text-align:center;pointer-events:none;z-index:3}#say.bad{background:#8f2e24}
+#cover{position:absolute;inset:0;z-index:5;background:#1e2022f2;display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;padding:20px calc(var(--r) + 24px) 20px calc(var(--l) + 24px)}#cover button{min-height:46px;padding:0 20px;background:var(--hot);color:#231403;font-weight:700}#cover h1{font-size:21px;font-weight:600}#cover p{color:var(--dim);max-width:46ch;line-height:1.4}
+#tip{position:absolute;z-index:4;left:50%;bottom:calc(var(--b) + 8px);transform:translateX(-50%);width:min(92%,440px);background:#2f4a6d;border-radius:10px;padding:10px 12px;display:flex;gap:12px;align-items:center;line-height:1.35}#tip button{flex:none;min-height:44px;padding:0 14px;background:#17273c}
+@media(orientation:portrait){#app{grid-template:auto 1fr 46%/1fr 1fr;grid-template-areas:"top top" "mid mid" "l r";padding-top:calc(var(--t) + 8px)}#top{flex-wrap:wrap;gap:6px 14px}#link{flex:1 1 55%;order:-2}#fs{order:-1}#mid{padding:0 14px}#tip{bottom:auto;top:calc(var(--t) + 8px)}}
+@media(orientation:landscape) and (max-height:335px){#mid{grid-auto-rows:minmax(34px,44px);gap:4px}#top{padding-bottom:3px}#app{padding-top:3px}}
+@media(orientation:landscape) and (max-width:700px){#app{grid-template-columns:minmax(0,1fr) 270px minmax(0,1fr)}#top{gap:10px}}
+@media(orientation:landscape) and (max-height:285px){#mid{grid-auto-rows:minmax(30px,40px);gap:3px;font-size:13px;line-height:1}#go{font-size:16px}#fs{min-height:28px}.zone p{display:none}}
+@media(orientation:portrait) and (max-height:640px){#mid{grid-auto-rows:minmax(34px,44px);gap:5px}}
+@media(orientation:landscape) and (max-width:600px){#app{grid-template-columns:minmax(0,1fr) 236px minmax(0,1fr)}#top{gap:8px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top"><div id="link" class="wait"><i></i><span id="lt">Connecting</span></div><span><small>Height</small><b id="alt">0 m</b></span><span><small>Speed</small><b id="spd">0 m/s</b></span><span><small>Battery</small><b id="bat">0%</b></span><button id="fs" hidden>Full screen</button></div>
+  <div class="zone" id="zl"><div class="base"><div class="knob"></div></div><p>Up, down, turn</p></div>
+  <div id="mid">
+    <button id="go" data-b="go">Take off</button><button data-b="world" id="world">World</button>
+    <button data-b="flip">Flip</button><button data-b="roll">Roll</button><button data-b="drone" id="drone">Drone</button>
+    <button data-b="view" id="view">View</button><button data-b="mode" id="mode">Mode</button><button data-b="home">Return home</button>
+    <button data-b="speed" id="speed">Speed</button><button data-b="pause" id="pause">Pause</button><button data-b="sound" id="sound">Sound</button>
+    <button data-b="reset" class="hold">Hold to reset</button><button data-b="kill" id="kill" class="hold">Hold to stop motors</button>
+  </div>
+  <div class="zone" id="zr"><div class="base"><div class="knob"></div></div><p>Forward, back, sideways</p></div>
+</div>
+<div id="say" role="status" hidden></div>
+<div id="tip" hidden><span>For full screen, tap Share, then Add to Home Screen, and open it from the new Drone icon.</span><button id="tipx">OK</button></div>
+<div id="cover"><h1 id="ch">Connecting</h1><p id="cp">Looking for the simulator on your computer.</p><button id="cb" hidden></button></div>
+<noscript>This controller needs JavaScript.</noscript>
+<script src="../lib/peerjs.min.js"></script><script src="../js/link.js"></script><script src="../js/touch-sticks.js"></script><script src="phone.js"></script>
+</body>
+</html>
