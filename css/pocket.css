@@ -1,15 +1,15 @@
 /* The simulator on a phone: start screen, joysticks and buttons over the 3D view. */
-body.pocket{position:fixed;inset:0;height:auto;min-height:0;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body.pocket{touch-action:pan-x pan-y;position:fixed;inset:0;height:auto;min-height:0;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 body.pocket header,body.pocket aside,body.pocket #viewbar,body.pocket #hud,body.pocket #sticks,body.pocket .edge,body.pocket #fullx{display:none!important}
 body.pocket main{display:block;position:absolute;inset:0}body.pocket #center{position:absolute;inset:0;height:auto}
 body.pocket #map{right:calc(env(safe-area-inset-right,0px) + 10px);top:calc(env(safe-area-inset-top,0px) + 56px);width:min(24%,120px);opacity:.85}
 body.pocket #toasts{top:calc(env(safe-area-inset-top,0px) + 58px);width:min(56%,420px)}
 #pk{--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
-#pk button{min-height:44px;border-radius:9px;touch-action:manipulation}
+#pk button,#pk select,#pkhome{touch-action:pan-y}#pk button{min-height:44px;border-radius:9px}
 #pkhome{position:fixed;z-index:8;left:0;top:0;bottom:0;width:min(46%,380px);overflow-y:auto;-webkit-overflow-scrolling:touch;background:#1e2022ee;padding:calc(var(--t) + 16px) 18px calc(var(--b) + 16px) calc(var(--l) + 18px);display:flex;flex-direction:column;gap:6px}
 #pkhome h2{margin:0 0 4px;font-size:21px;font-weight:600}#pkhome label{color:var(--dim);font-size:14px}#pkhome select{height:46px;font-size:17px;flex:none}#pkhome p{margin:0 0 6px;color:var(--dim);font-size:14px;line-height:1.35}
 #pkfly{font-size:19px;min-height:54px!important;flex:none}#pked{flex:none}
-#pkair{position:fixed;inset:0;z-index:8;touch-action:none}
+#pkair{position:fixed;inset:0;z-index:8}#pkair,#pk #pkair button{touch-action:none}
 #pkair .top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:14px;padding:calc(var(--t) + 6px) calc(var(--r) + 10px) 6px calc(var(--l) + 10px);font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;text-shadow:0 1px 3px #000c}
 #pkair .top button{pointer-events:auto;background:#23262ad9;padding:0 14px}#pkstate{flex:1;overflow:hidden;text-overflow:ellipsis;font-weight:600}#pkair .top small{font-size:13px;margin-right:4px}#pkair .top b{font-weight:600;font-size:17px}
 #pkair .zone{position:absolute;top:calc(var(--t) + 56px);bottom:0;width:50%;touch-action:none}#pkl{left:0}#pkr{right:0}

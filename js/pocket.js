@@ -8,7 +8,9 @@ let speed = load('fpvweb-speed', 'Normal'); if (!g.TouchSticks.SPEEDS.includes(s
 const GO = { start: 'Fly', takeoff: 'Take off', land: 'Land', reset: 'Try again', resume: 'Resume' };
 const put = (i, t) => { const e = $(i); if (e.textContent !== t) e.textContent = t; };
 
-function set(v) { on = v; body.classList.toggle('pocket', on); $('pk').hidden = !on; $('simple').hidden = on || !touch; if (api) paint(); }
+/* Two fingers must not zoom the page while flying: it could not be zoomed back. */
+const lens = document.querySelector('meta[name=viewport]'), wide = lens.content;
+function set(v) { on = v; body.classList.toggle('pocket', on); lens.content = wide + (on ? ',maximum-scale=1,user-scalable=no' : ''); $('pk').hidden = !on; $('simple').hidden = on || !touch; if (api) paint(); }
 function press(b) {
   if (b === 'speed') { const k = g.TouchSticks.SPEEDS; speed = k[(k.indexOf(speed) + 1) % k.length]; keep('fpvweb-speed', speed); return paint(); }
   if (b === 'menu') { $('pkmenu').hidden = !$('pkmenu').hidden; return; } if (b === 'exit') return leave();

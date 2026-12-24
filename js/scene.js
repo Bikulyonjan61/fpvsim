@@ -102,6 +102,7 @@ function groundSheet() {
   const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(v, 3)); q.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); q.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); q.setIndex(idx); return q;
 }
 function paint(w, h, f, rep) { const T = g.THREE, c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new T.CanvasTexture(c); if (rep) t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; }
+const layer = k => k.endsWith('b') ? -0.5 : +k.slice(-1); // see Kit.flat in places.js
 const skins = {};
 function skin(k) { // one material for every kind of shape
   if (skins[k]) return skins[k]; const T = g.THREE, M = o => skins[k] = new T.MeshStandardMaterial(Object.assign({ roughness: 0.88 }, o)); let s = 5; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
@@ -112,7 +113,7 @@ function skin(k) { // one material for every kind of shape
   if (k === 'ribs') return M({ map: paint(128, 16, x => { for (let i = 0; i < 128; i++) { const v = 205 + Math.round(48 * Math.sin(i / 128 * Math.PI * 16)); x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(i, 0, 1, 16); } }, true), vertexColors: true, roughness: 0.6 });
   if (k === 'glow') { const m = M({ emissive: '#ffffff', emissiveIntensity: 0.35 }); m.onBeforeCompile = p => { p.fragmentShader = p.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n#endif'); }; return m; }
   if (k === 'link') return M({ map: paint(256, 256, x => { x.fillStyle = '#ffffff04'; x.fillRect(0, 0, 256, 256); x.strokeStyle = '#fff'; x.lineWidth = 3; for (let i = -256; i <= 512; i += 21.33) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 256, 256); x.moveTo(i, 0); x.lineTo(i - 256, 256); x.stroke(); } }), transparent: true, depthWrite: false, side: T.DoubleSide });
-  if (/^flat|^disc/.test(k)) { const n = +k.slice(-1); return M({ roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -n - 1, polygonOffsetUnits: -8 * (n + 1) }); }
+  if (/^flat|^disc/.test(k)) { const n = layer(k); return M({ roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -n - 1, polygonOffsetUnits: -8 * (n + 1) }); }
   if (k === 'water' || k === 'wdisc') return M({ roughness: 0.12, metalness: 0.15, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 });
   if (k === 'pool') return skins[k] = new T.MeshBasicMaterial({ map: paint(128, 128, x => { const q = x.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, '#fff'); q.addColorStop(0.35, '#888'); q.addColorStop(1, '#000'); x.fillStyle = q; x.fillRect(0, 0, 128, 128); }), transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -40 });
   if (k === 'land') return M({ vertexColors: true, roughness: 1 });
@@ -134,7 +135,7 @@ class Scenery {
   }
   cell(id) { let c = this.cells.get(id); if (!c) { const [x, y] = id.split(',').map(Number), n = g.Places.CH; this.cells.set(id, c = { x: (x + 0.5) * n, y: (y + 0.5) * n, near: [], hi: [], lo: [], all: [] }); } return c; }
   put(b, m, lo) {
-    const shade = !/^(flat|disc|water|wdisc|glow|link|pool)/.test(b.k); for (const x of [m, lo]) if (x) { x.castShadow = shade; x.receiveShadow = true; this.g.add(x); } if (/^flat|^disc/.test(b.k)) m.renderOrder = +b.k.slice(-1) * 0.1;
+    const shade = !/^(flat|disc|water|wdisc|glow|link|pool)/.test(b.k); for (const x of [m, lo]) if (x) { x.castShadow = shade; x.receiveShadow = true; this.g.add(x); } if (/^flat|^disc/.test(b.k)) m.renderOrder = layer(b.k) * 0.1;
     if (!b.cell) return; const c = this.cell(b.cell); if (b.small) c.near.push(m); else if (lo) { c.hi.push(m); c.lo.push(lo); } else c.all.push(m);
   }
   walls(b) { // boxes with whole windows on every side, joined into one mesh

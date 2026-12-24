@@ -14,7 +14,7 @@ const TYPES = {
   dog: { name: 'Dog', group: 'Living', move: true, props: { path: 'none', speed: 1.8, reach: 5, coat: '#8a5a33' }, col: () => [box(0.85, 0.26, 0.6)] },
   tree: { name: 'Tree', group: 'Nature', props: { kind: 'leafy', leaf: '#4c7a37' }, col: o => o.props.kind === 'pine' ? [cyl(0.16, 1.4), cyl(1.1, 2.2, [0, 0, 2.2]), cyl(0.6, 2.4, [0, 0, 4.4])] : [cyl(0.18, 2.4), ball(1.5, [0, 0, 3.5]), ball(1.0, [0.8, 0.5, 2.9]), ball(1.0, [-0.7, -0.5, 3.0])] },
   hill: { name: 'Hill', group: 'Nature', props: { color: '#5f7f45' }, col: () => [{ k: 'dome', r: 8, h: 2.2 }] },
-  building: { name: 'Building', group: 'Structures', props: { color: '#b9a48c', w: 8, d: 6, floors: 2 }, col: o => [box(o.props.w, o.props.d, o.props.floors * 3 + 0.3)] },
+  building: { name: 'Building', group: 'Structures', props: { color: '#b9a48c', w: 8, d: 6, floors: 2 }, col: o => [box(o.props.w, o.props.d, Math.round(o.props.floors) * 3 + 0.3)] },
   wall: { name: 'Wall', group: 'Structures', props: { color: '#a7a29a' }, col: () => [box(4, 0.2, 2.2)] },
   pole: { name: 'Lamp post', group: 'Structures', props: { on: true }, col: () => [cyl(0.07, 5), box(1.1, 0.1, 0.1, [0.5, 0, 4.95])] },
   gate: { name: 'Race gate', group: 'Structures', props: { color: '#e4572e' }, col: () => [box(0.12, 0.2, 2.0, [0, 0.95, 1]), box(0.12, 0.2, 2.0, [0, -0.95, 1]), box(0.12, 2.1, 0.2, [0, 0, 2.1])] },
@@ -111,9 +111,9 @@ const LOOK = {
   },
   hill: p => { const m = mesh(geo('hill', () => new g.THREE.SphereGeometry(1, 40, 12, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2)), mat(p.color)); m.scale.set(8, 8, 2.2); return group(m); },
   building(p) {
-    const H = p.floors * 3, r = group(mesh(G.box(p.w, p.d, H), mat(p.color), [0, 0, H / 2]), mesh(G.box(p.w + 0.3, p.d + 0.3, 0.3), mat('#5d5650'), [0, 0, H + 0.15])), gl = mat('#35454f', { roughness: 0.2, metalness: 0.3 }), fr = mat('#ece7de');
+    const n = Math.round(p.floors), H = n * 3, r = group(mesh(G.box(p.w, p.d, H), mat(p.color), [0, 0, H / 2]), mesh(G.box(p.w + 0.3, p.d + 0.3, 0.3), mat('#5d5650'), [0, 0, H + 0.15])), gl = mat('#35454f', { roughness: 0.2, metalness: 0.3 }), fr = mat('#ece7de');
     const nx = Math.max(1, Math.floor(p.w / 2)), ny = Math.max(1, Math.floor(p.d / 2));
-    for (let f = 0; f < p.floors; f++) for (const s of [-1, 1]) {
+    for (let f = 0; f < n; f++) for (const s of [-1, 1]) {
       for (let i = 0; i < nx; i++) { const x = (i + 0.5) * p.w / nx - p.w / 2; if (f === 0 && s < 0 && i === Math.floor(nx / 2)) { r.add(mesh(G.box(1.0, 0.1, 2.1), mat('#5a3b28'), [x, s * p.d / 2, 1.05])); continue; } r.add(mesh(G.box(1.1, 0.06, 1.3), fr, [x, s * p.d / 2, f * 3 + 1.7]), mesh(G.box(0.94, 0.1, 1.14), gl, [x, s * p.d / 2, f * 3 + 1.7])); }
       for (let i = 0; i < ny; i++) { const y = (i + 0.5) * p.d / ny - p.d / 2; r.add(mesh(G.box(0.06, 1.1, 1.3), fr, [s * p.w / 2, y, f * 3 + 1.7]), mesh(G.box(0.1, 0.94, 1.14), gl, [s * p.w / 2, y, f * 3 + 1.7])); }
     }
