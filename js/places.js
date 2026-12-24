@@ -190,6 +190,8 @@ function jungle(K) {
   [[-15, 13, 20], [-18, 3, 70]].forEach(([x, y, a]) => K.at(x, y, 0, a, () => { K.put('prism', 0, 0, 0, 3.4, 3, 1.9, '#c77f35'); })); K.at(-11, 8, 0, 0, () => { line(7, i => K.rock(Math.cos(i * 0.9) * 0.8, Math.sin(i * 0.9) * 0.8, 0, 0.22)); K.rod([-0.5, 0, 0.15], [0.5, 0.2, 0.2], 0.09, '#3a2c20', { ghost: true }); }); K.jeep(-10, -14, 35, '#8a8f62'); line(6, i => K.box(-16 + (i % 3) * 0.9, -4 + Math.floor(i / 3) * 0.9, 0, 0.8, 0.8, 0.7, '#6f6742'));
 }
 
+/* The race track's gates, in order. js/race.js flies the same ones. */
+const TRACK = [[40, 60], [80, 52], [125, 58], [165, 40], [190, 5], [186, -38], [160, -70], [122, -82], [104, -118], [66, -132], [28, -118], [16, -88], [-10, -70], [-26, -62]];
 function school(K) {
   const O = '#e4572e', Bl = '#2f6fb0', Y = '#e8b62c', V = '#7d4a86', col = [O, Bl, Y, V], mark = '#f4f1ea';
   // the pilots' line and small numbered landing pads
@@ -200,7 +202,7 @@ function school(K) {
   // lane 2: slalom
   line(12, i => K.banner(26 + i * 9, 26 + (i % 2 ? 2.4 : -2.4), 0, col[i % 4], 4.6)); K.text('SLALOM', 16, 26, 1.6, 4.4, 1, { yaw: 180, bg: Bl }); K.cyl(16, 26, 0, 0.06, 1.2, '#888');
   // race track, 14 gates in a loop, with cones on the bends
-  const tr = [[40, 60], [80, 52], [125, 58], [165, 40], [190, 5], [186, -38], [160, -70], [122, -82], [104, -118], [66, -132], [28, -118], [16, -88], [-10, -70], [-26, -62]]; K.strip('flat0', tr.concat([[-52, -50], [-54, 55], [0, 66], [40, 60]]), 9, '#86965a');
+  const tr = TRACK; K.strip('flat0', tr.concat([[-52, -50], [-54, 55], [0, 66], [40, 60]]), 9, '#86965a');
   tr.forEach(([x, y], i) => { const a = tr[i - 1] || [0, 66], b = tr[i + 1] || [-52, -50], yaw = Math.atan2(b[1] - a[1], b[0] - a[0]) / RAD; K.gate(x, y, yaw, col[i % 4], i + 1, i % 5 === 4 ? 1.8 : 2.4, i === 6 || i === 10 ? 2.6 : 0); const n = tr[i + 1]; if (n) [0.33, 0.66].forEach(t => [-4.8, 4.8].forEach(s => { const c = Math.cos(yaw * RAD), k = Math.sin(yaw * RAD); K.cone(x + (n[0] - x) * t - k * s, y + (n[1] - y) * t + c * s, 0, 0.22, 0.6, O, { ghost: true }); })); });
   // tunnels: round, square and one with a bend
   line(12, i => K.hoop(40 + i * 1.6, 92, 1.9, 0, 1.6, i % 2 ? Y : V)); K.put('vault', 80, 92, 0, 18, 4, 3.2, '#6aa7c4'); K.at(110, 92, 0, 0, () => { [-1.5, 1.5].forEach(s => K.box(0, s, 0, 14, 0.12, 2.6, '#c69c6d')); K.box(0, 0, 2.6, 14, 3.12, 0.12, '#b08757'); K.at(7, 0, 0, 45, () => { [-1.5, 1.5].forEach(s => K.box(6.6, s, 0, 11, 0.12, 2.6, '#c69c6d')); K.box(6.6, 0, 2.6, 11, 3.12, 0.12, '#b08757'); }); }); K.text('TUNNELS', 32, 92, 3, 5, 1.1, { yaw: 180, bg: V }); K.cyl(32, 92, 0, 0.06, 2.5, '#888');
@@ -334,6 +336,6 @@ class Solid { // keeps the scenery near the drone in the physics world, and only
   }
 }
 
-const api = { PLACES, objects, data, shapes, landMesh, Solid, HULL, ICO, VN, CH, turn, extent, busy };
+const api = { PLACES, TRACK, objects, data, shapes, landMesh, Solid, HULL, ICO, VN, CH, turn, extent, busy };
 g.Places = api; if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

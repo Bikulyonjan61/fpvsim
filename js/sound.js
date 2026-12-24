@@ -81,6 +81,10 @@ const Sound = {
   },
   event(text, s) { if (!eng || !live || !set.on || ac.state !== 'running') return; if (/propeller (broke|is chipped)/.test(text)) eng.snap(s); else if (/fell in the water/.test(text)) eng.splash(); },
   toggle(on) { set.on = on == null ? !set.on : on; keep(); if (set.on) wake(); else if (eng) eng.to(eng.out.gain, 0, 0.02); return set.on; },
+  /* A short tone that is also heard while the flight waits, for the start of a race. */
+  beep(f, len = 0.14) {
+    if (!set.on || !ac || ac.state !== 'running') return; const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime; o.type = 'triangle'; o.frequency.value = f; v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(0.0002 + 0.3 * set.vol, t + 0.012); v.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(v).connect(ac.destination); o.start(t); o.stop(t + len + 0.02);
+  },
   volume(v) { set.vol = clamp(v, 0, 1); keep(); },
   get state() { return { ctx: ac && ac.state, live, on: set.on, vol: set.vol, out: eng && eng.out.gain.value, eng }; },
 };

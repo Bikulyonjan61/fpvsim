@@ -17,13 +17,14 @@ function sample() {
 const first = () => Object.assign(sample(), { base: 2, drone: P.FLEET.stunt.make(), pick: 'stunt', place: 'school', objects: L.objects('school'), env: clone(L.PLACES.school.env) });
 const plain = p => JSON.stringify(p, (k, v) => k === 'id' ? undefined : v); // the same thing with other ids counts as the same
 let proj, hist = [], hi = -1, tab = 'world', sel = { k: 'env' }, fly = null;
+let own = null; // the player's own project, put aside while a race room has the simulator
 let warned = false;
 function keepBroken() { try { localStorage.setItem(KEY + '-broken', localStorage.getItem(KEY)); } catch (e) { /* no room for a copy */ } } // the old save stays there, in case someone wants to look at it
-function store() { try { localStorage.setItem(KEY, JSON.stringify({ proj })); } catch (e) { if (!warned) { warned = true; toast('This browser could not keep your changes. Use File, Save project to a file.', 'bad', 7000); } } }
-function commit() { const s = JSON.stringify(proj); if (hist[hi] === s) return; hist = hist.slice(0, hi + 1); hist.push(s); if (hist.length > 80) hist.shift(); hi = hist.length - 1; store(); buttons(); }
-function travel(d) { settle(); if (fly || !hist[hi + d]) return; hi += d; proj = JSON.parse(hist[hi]); if (sel.id && !byId(sel.id)) sel = { k: tab === 'drone' ? 'drone' : 'env' }; store(); refresh(true); }
+function store() { if (own) return; try { localStorage.setItem(KEY, JSON.stringify({ proj })); } catch (e) { if (!warned) { warned = true; toast('This browser could not keep your changes. Use File, Save project to a file.', 'bad', 7000); } } }
+function commit() { if (own) return; const s = JSON.stringify(proj); if (hist[hi] === s) return; hist = hist.slice(0, hi + 1); hist.push(s); if (hist.length > 80) hist.shift(); hi = hist.length - 1; store(); buttons(); }
+function travel(d) { settle(); if (fly || own || !hist[hi + d]) return; hi += d; proj = JSON.parse(hist[hi]); if (sel.id && !byId(sel.id)) sel = { k: tab === 'drone' ? 'drone' : 'env' }; store(); refresh(true); }
 const byId = id => proj.objects.find(o => o.id === id) || proj.drone.parts.find(p => p.id === id);
-const buttons = () => { $('#undo').disabled = !!fly || hi <= 0; $('#redo').disabled = !!fly || hi >= hist.length - 1; $('#fly').textContent = fly ? 'Stop' : 'Fly'; $('#fly').className = fly ? 'stop' : 'go'; $('#fly').disabled = !R; const p = $('#pick'); if (!p.options.length) p.innerHTML = Object.entries(P.FLEET).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join(''); if (p.value !== proj.pick) p.value = proj.pick; const w = $('#where'); if (!w.options.length) w.innerHTML = Object.entries(L.PLACES).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join(''); if (w.value !== proj.place) w.value = proj.place; };
+const buttons = () => { $('#undo').disabled = !!fly || !!own || hi <= 0; $('#redo').disabled = !!fly || !!own || hi >= hist.length - 1; $('#fly').textContent = fly ? 'Stop' : 'Fly'; $('#fly').className = fly ? 'stop' : 'go'; $('#fly').disabled = !R; const p = $('#pick'); if (!p.options.length) p.innerHTML = Object.entries(P.FLEET).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join(''); if (p.value !== proj.pick) p.value = proj.pick; const w = $('#where'); if (!w.options.length) w.innerHTML = Object.entries(L.PLACES).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join(''); if (w.value !== proj.place) w.value = proj.place; };
 const build = () => P.analyse(proj.drone, proj.env);
 let told = { n: 0, text: '', bad: false }; function toast(t, c, ms) { told = { n: told.n + 1, text: t, bad: c === 'bad' }; const p = document.createElement('p'); p.textContent = t; if (c) p.className = c; $('#toasts').append(p); while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove(); setTimeout(() => p.remove(), ms || 3200); }
 
@@ -102,6 +103,7 @@ function pullGizmo() {
 const ray = () => rayc || (rayc = new T.Raycaster()); let rayc;
 function pointer(e) { const r = ren.domElement.getBoundingClientRect(); return new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); }
 function pickAt(e) {
+  if (own) return;
   if (fly || g.Pocket && g.Pocket.on || (tab === 'drone' ? gizD : gizW).dragging) return; const rc = ray(); rc.layers.enableAll(); rc.setFromCamera(pointer(e), tab === 'drone' ? camD : camW);
   const roots = tab === 'drone' ? [droneD] : [...meshes.values()].map(m => m.g).concat(droneW), hit = rc.intersectObjects(roots, true).filter(h => h.object.isMesh && !(h.object.material.opacity === 0) && h.object !== droneD.userData.cg)[0]; let o = hit && hit.object, id = null, part = null;
   while (o) { if (o.userData.id) { id = o.userData.id; break; } if (o.userData.part) { part = o.userData.part; if (tab === 'drone') break; } if (o.userData.isDrone) { setTab('drone'); return; } o = o.parent; }
@@ -130,7 +132,7 @@ function startFly() {
   fly.back = [camW.position.clone(), orbW.target.clone()]; gridW.visible = false; orbW.enabled = false; attach(); $('#hud').hidden = false; $('#sticks').hidden = !lite || g.Pocket.on; $('#boot') && $('#boot').remove(); showView(); if (scen) scen.warm(ren, world, camW); $('#map').hidden = !scen || !mapOn; g.Sound.start(); refresh(); ren.domElement.focus({ preventScroll: true });
 }
 function stopFly() { if (!fly) return; const f = fly; fly = null; g.Sound.stop(); f.rw.free(); if (f.dots) { world.remove(f.dots); f.dots.geometry.dispose(); f.dots.material.dispose(); } camW.position.copy(f.back[0]); orbW.target.copy(f.back[1]); orbW.enabled = true; orbW.update(); gridW.visible = true; $('#map').hidden = true; Object.assign(stick, { l: [0, 0], r: [0, 0], on: false, dl: 0, dr: 0 }); document.querySelectorAll('.stick i').forEach(i => { i.style.transform = ''; }); orbW.enabled = tab === 'world'; $('#hud').hidden = $('#sticks').hidden = $('#static').hidden = true; droneW.visible = true; keys.clear(); syncWorld(); droneW.userData.props.forEach(p => { p.userData.blades.visible = true; p.userData.disc.material.opacity = 0; }); droneW.userData.lamp.intensity = 0; droneW.rotation.order = 'XYZ'; syncDrone(); applyEnv(); refresh(); }
-function resetFly() { const a = fly && { view: fly.view }; stopFly(); startFly(); if (a) { fly.view = a.view; panels(); } }
+function resetFly() { if (own) return g.Racing.again(); const a = fly && { view: fly.view }; stopFly(); startFly(); if (a) { fly.view = a.view; panels(); } }
 const v3 = a => new T.Vector3(a[0], a[1], a[2]), qt = a => new T.Quaternion(a[0], a[1], a[2], a[3]);
 const mount = p => new T.Quaternion().setFromEuler(new T.Euler(...p.rot.map(rad), 'ZYX'));
 function pad() {
@@ -154,6 +156,7 @@ function physics(dt) {
   }
   s.read(); if (scen) edges(f, s); if (!f.clear && f.t > 0.1) { f.clear = true; if (s.ray(s.p, [0, 0, 1], 0.3) < 0.01) note('Something stands on the start pad. Stop, then move it or the pad.', 'bad'); } if (f.t - (f.rt || 0) > 0.1) { f.rt = f.t; f.rec.push([f.t, s.p[0], s.p[1], s.p[2], V3(s.v), s.vbat, s.ibat, s.soc, s.mode]); if (f.rec.length > 9000) f.rec.shift(); }
   while (f.ev < s.events.length) { const e = s.events[f.ev++]; g.Sound.event(e.text, f.heard); note(e.text, e.type === 'stop' || e.type === 'hit' ? 'bad' : ''); }
+  if (own) g.Racing.step(f, dt);
 }
 /* Water stops the drone, and the end of the scenery gives one warning. */
 function edges(f, s) {
@@ -163,9 +166,12 @@ function edges(f, s) {
 /* What the phone controller may do and see. */
 const phoneApi = {
   toast,
+  get racing() { return !!own; },
   letGo(why) { const f = fly; if (!f) return toast(why, 'bad'); const s = f.sim, held = s.armed; if (held && s.mode !== 'hover') { s.mode = 'hover'; s.sp.p = s.estP.slice(); panels(); } toast(why + (held ? ' Holding position.' : ''), 'bad', 5000); },
   press(b) {
     if ($('#help').open) $('#help').close();
+    if (own && !fly) { if (b === 'sound') ACT.sound(); else if (b !== 'stop') toast('The race has not started yet.'); return; }
+    if (own) { if (b === 'stop') return g.Racing.menu(true); if (b === 'drone' || b === 'world') return toast('Leave the race room to change this.'); if (b === 'pause' && document.hidden || fly.paused && b !== 'view' && b !== 'sound' && b !== 'map' && b !== 'mode') return; }
     if (!fly) { if (b === 'drone') { const k = Object.keys(P.FLEET); pickDrone(k[(k.indexOf(proj.pick) + 1) % k.length]); } if (b === 'world') nextWorld(); if (b === 'sound') ACT.sound(); if (b === 'start') { if (!R) return toast('Still loading. Try again in a moment.'); startFly(); } return; } const f = fly, s = f.sim;
     if (b === 'stop') return stopFly(); if (b === 'takeoff') { if (f.paused) ACT.pause(); if (!s.armed) ACT.takeoff(); } else if (b === 'resume') { if (f.paused) ACT.pause(); }
     else if (b === 'view') { const v = g.Pocket && g.Pocket.on ? VIEWS.filter(k => k !== 'free') : VIEWS; f.view = v[(v.indexOf(f.view) + 1) % v.length]; } else if (b === 'mode') { const k = Object.keys(MODES); s.mode = k[(k.indexOf(s.mode) + 1) % 3]; if (s.mode === 'hover') s.sp.p = s.estP.slice(); toast(MODES[s.mode]); }
@@ -176,10 +182,29 @@ const phoneApi = {
   world: pickWorld, drone: pickDrone, home() { if (tab !== 'world') setTab('world'); },
   state() {
     const f = fly; if (!f) return { fly: false, go: 'start', ready: !!R, worldKey: proj.place, droneKey: proj.pick, sound: g.Sound.set.on, world: L.PLACES[proj.place].short, drone: P.FLEET[proj.pick].short, say: told.text, sayN: told.n, bad: told.bad }; const s = f.sim, z = Math.max(0, s.p[2] - s.home[2]);
-    return { fly: true, sound: g.Sound.set.on, big: !!scen, map: !$('#map').hidden, world: L.PLACES[proj.place].short, drone: P.FLEET[proj.pick].short, go: f.paused ? 'resume' : s.armed ? 'land' : s.crashed || s.up[2] < 0.5 ? 'reset' : 'takeoff', armed: s.armed, paused: f.paused, mode: MODES[s.mode], view: VN[f.view], alt: fix(z, 1), spd: fix(V3(s.v), 1), bat: Math.round(s.soc * 100), state: f.paused ? 'Paused' : flightState(f), say: told.text, sayN: told.n, bad: told.bad };
+    return { fly: true, sound: g.Sound.set.on, big: !!scen, map: !$('#map').hidden, world: L.PLACES[proj.place].short, drone: P.FLEET[proj.pick].short, go: f.paused ? own ? 'wait' : 'resume' : s.armed ? 'land' : s.crashed || s.up[2] < 0.5 ? 'reset' : 'takeoff', armed: s.armed, paused: f.paused && !own, mode: MODES[s.mode], view: VN[f.view], alt: fix(z, 1), spd: fix(V3(s.v), 1), bat: Math.round(s.soc * 100), state: f.paused ? own ? 'Get ready' : 'Paused' : flightState(f), say: told.text, sayN: told.n, bad: told.bad };
   },
 };
-const flightState = f => { const s = f.sim; return !s.armed ? 'Motors off' : s.auto ? { takeoff: 'Taking off', land: 'Landing', home: 'Going home', failsafe: 'Landing' }[s.auto.kind] : MODES[s.mode]; };
+/* What a race room (js/racing.js) may do with the simulator. The player's own world and drone are put aside, nothing is saved meanwhile, and both come back as they were. */
+const raceApi = {
+  toast, ready: () => !!R, fly: () => fly, world: () => world, get pick() { return own ? own.proj.pick : proj.pick; },
+  use(p) {
+    settle(); if (fly) stopFly(); if (!own) own = { proj, hist, hi, tab, cam: [camW.position.clone(), orbW.target.clone()] };
+    proj = p; hist = []; hi = -1; sel = { k: 'env' }; document.body.classList.add('inroom'); if (tab !== 'world') setTab('world'); refresh(true); camW.position.set(-26, -34, 30); orbW.target.set(38, 24, 0); orbW.update(); setTimeout(resize);
+  },
+  giveBack() {
+    if (!own) return; if (fly) stopFly(); const o = own; own = null; ({ proj, hist, hi } = o); sel = { k: 'env' }; document.body.classList.remove('inroom'); setTab(o.tab); refresh(true); camW.position.copy(o.cam[0]); orbW.target.copy(o.cam[1]); orbW.update(); dirty = true; setTimeout(resize);
+  },
+  begin(view) { startFly(); if (fly) { fly.view = view; fly.paused = true; panels(); } return fly; },
+  end() { if (fly) stopFly(); },
+  /* The same drone, whole again and with a fresh battery, hovering at p. */
+  dropIn(p, yaw) {
+    const f = fly, was = f.sim; f.rw.removeRigidBody(was.body); if (f.solid) f.solid.near(p); const s = f.sim = new F.DroneSim(R, f.rw, clone(proj.drone), Object.assign({}, proj.env), { pos: [p[0], p[1], p[2] + was.belly], yaw }, was.hooks), b = f.b = s.b;
+    s.home = was.home; s.mode = was.mode; s.armed = true; s.sp = { p: s.p.slice(), yaw }; s.w.fill(Math.sqrt(b.mass * proj.env.gravity / s.N / (b.rho * b.rotor.kT))); Object.assign(f, { ev: 0, wet: false, out: false, camP: null, camW: null, room: null, yawS: yaw, yawW: null, freeP: null }); panels(); return s;
+  },
+  mode(m) { const s = fly && fly.sim; if (!s) return; const k = Object.keys(MODES); s.mode = m || k[(k.indexOf(s.mode) + 1) % 3]; if (s.mode === 'hover') hold(); panels(); }, modeName: () => fly ? MODES[fly.sim.mode] : '',
+};
+const flightState = f => { const s = f.sim; return f.paused && own ? 'Get ready' : !s.armed ? 'Motors off' : s.auto ? { takeoff: 'Taking off', land: 'Landing', home: 'Going home', failsafe: 'Landing' }[s.auto.kind] : MODES[s.mode]; };
 const V3 = v => Math.hypot(v[0], v[1], v[2]);
 function looseForces(f, s) { // wind and prop wash push loose things
   const lift = s.thrust.reduce((a, b) => a + b, 0), A0 = s.b.rotor.A * s.N, vj = Math.sqrt(2 * lift / (s.b.rho * A0) + 1e-9), R0 = s.b.frame.arm + s.b.rotor.R;
@@ -208,6 +233,7 @@ let lastT = performance.now(), hudT = 0;
 function loop(now) {
   requestAnimationFrame(loop); const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now; if (document.hidden) return;
   if (fly) { if (!fly.paused) { keepUp(dt); physics(dt); } if (fly) drawFlight(dt); if (now - hudT > 150) { hudT = now; hud(); } return; }
+  if (own && g.Racing.watch()) { g.Racing.draw(camW, null); dirty = true; }
   if (!dirty && !hasMotion()) return; dirty = false;
   if (tab === 'world') { if (hasMotion()) meshes.forEach(m => { if (m.o.type === 'person' && m.o.props.pose === 'wave' || m.o.type === 'fan') W.animate(m.g, m.o, now / 1000, { moving: false }); }); placeOutline(); follow([orbW.target.x, orbW.target.y]); if (scen) scen.look(...camW.position); ren.render(world, camW); } else { placeOutline(); ren.render(bench, camD); }
 }
@@ -232,7 +258,7 @@ function drawFlight(dt) {
     if (f.view === 'chase' || (f.view === 'pilot' && !pilotCam(f.b))) { const sz = Math.max(0.7, f.b.frame.arm / 0.16); { const w1 = F.Q.yaw(sq), w0 = f.yawW == null ? w1 : f.yawW, q = Math.exp(-dt * 4), h = dt > 0 ? (1 - q) / (dt * 4) : 1; f.yawS += F.wrap(w0 - f.yawS) * (1 - q) + F.wrap(w1 - w0) * (1 - h); f.yawW = w1; } const want = new T.Vector3(sp[0] - Math.cos(f.yawS) * 2.1 * sz, sp[1] - Math.sin(f.yawS) * 2.1 * sz, Math.max(0.25, sp[2] + 0.75 * sz)); if (!f.camP) f.camP = want.clone(); const dir = want.clone().sub(d.position), L = dir.length(), hit = s.ray(s.p, dir.clone().normalize().toArray(), L); const room = hit < L ? Math.max(0.35, hit - 0.15) : L; f.room = Math.min(room, f.room == null ? L : f.room + (L - f.room) * (1 - Math.exp(-dt * 1.5))); if (f.room < L - 0.01) want.copy(d.position).addScaledVector(dir.normalize(), f.room); /* same lag whether frames come evenly or not */ { const w0 = f.camW || want, q = Math.exp(-dt * 9), h = dt > 0 ? (1 - q) / (dt * 9) : 1; if (w0.distanceTo(want) < 3) f.camP.multiplyScalar(q).addScaledVector(w0, h - q).addScaledVector(want, 1 - h); else f.camP.lerp(want, 1 - q); f.camW = want.clone(); } cam.fov = 58; cam.near = 0.1; cam.position.copy(f.camP); cam.up.set(0, 0, 1); cam.lookAt(d.position.x + Math.cos(f.yawS) * 0.8, d.position.y + Math.sin(f.yawS) * 0.8, d.position.z + 0.12); }
     else { const c = f.b.has.fpvcam, hf = P.spec(c).hfov; cam.position.copy(v3(F.V.add(sp, F.Q.rot(sq, c.pos)))); cam.quaternion.copy(qt(sq).multiply(mount(c)).multiply(S.Lens.FIX)); cam.fov = S.Lens.vfov(hf, cam.aspect); cam.near = 0.03; cam.layers.disable(1); }
     if (g.Pocket && g.Pocket.on && f.view === 'chase') cam.setViewOffset(r.width, r.height, 0, r.height * 0.13, r.width, r.height); else cam.clearViewOffset(); /* keeps the drone above the buttons on a phone */ }
-  if (scen) scen.look(...use.position); ren.render(world, use); g.Sound.frame(f.paused ? null : hear(use, sp, dt), dt, t => toast(t, '', 5000)); const pv = f.view === 'pilot' && !!pilotCam(f.b); drawStatic(pv, f.video == null ? 1 : f.video);
+  if (own) g.Racing.draw(use, r); if (scen) scen.look(...use.position); ren.render(world, use); g.Sound.frame(f.paused ? null : hear(use, sp, dt), dt, t => toast(t, '', 5000)); const pv = f.view === 'pilot' && !!pilotCam(f.b); drawStatic(pv, f.video == null ? 1 : f.video);
 }
 function hud() {
   const f = fly; if (!f) return; if (!$('#map').hidden) drawMap(f); const s = f.sim, set = (id, t) => { const e = document.getElementById(id); if (e && e.textContent !== t) e.textContent = t; };
@@ -250,7 +276,7 @@ function mapBase() {
 }
 function drawMap(f) {
   const c = $('#map'), b = mapBase(), w = c.clientWidth, h = Math.round(w * b.height / b.width), d = Math.min(2, devicePixelRatio || 1), x = c.getContext('2d'), m = w / b.width * b.k, s = f.sim, at = p => [Math.max(4, Math.min(w - 4, w / 2 + p[0] * m)), Math.max(4, Math.min(h - 4, h / 2 - p[1] * m))]; if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); } x.setTransform(d, 0, 0, d, 0, 0); x.drawImage(b, 0, 0, w, h);
-  const dot = (p, r, col) => { const q = at(p); x.fillStyle = col; x.strokeStyle = '#16181a'; x.lineWidth = 1; x.beginPath(); x.arc(q[0], q[1], r, 0, 7); x.fill(); x.stroke(); }; dot(s.home, 4, '#f0b429'); const q = at(s.p); x.save(); x.translate(q[0], q[1]); x.rotate(-s.yaw); x.fillStyle = '#fff'; x.strokeStyle = '#16181a'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(9, 0); x.lineTo(-6, 5.5); x.lineTo(-3, 0); x.lineTo(-6, -5.5); x.closePath(); x.fill(); x.stroke(); x.restore();
+  const dot = (p, r, col) => { const q = at(p); x.fillStyle = col; x.strokeStyle = '#16181a'; x.lineWidth = 1; x.beginPath(); x.arc(q[0], q[1], r, 0, 7); x.fill(); x.stroke(); }; if (own) g.Racing.dots(dot); else dot(s.home, 4, '#f0b429'); const q = at(s.p); x.save(); x.translate(q[0], q[1]); x.rotate(-s.yaw); x.fillStyle = '#fff'; x.strokeStyle = '#16181a'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(9, 0); x.lineTo(-6, 5.5); x.lineTo(-3, 0); x.lineTo(-6, -5.5); x.closePath(); x.fill(); x.stroke(); x.restore();
 }
 function radar(c, f) { // what the obstacle sensors have mapped, from above
   if (!c) return; const s = f.sim, a = s.avoid, w = c.clientWidth, h = c.clientHeight, k = Math.min(2, devicePixelRatio || 1), x = c.getContext('2d'), m = h / 20, cy = h * 0.62, C = Math.cos(s.yaw), Sn = Math.sin(s.yaw), e = s.estP; c.width = w * k; c.height = h * k; x.scale(k, k);
@@ -349,14 +375,14 @@ function saveFile(name, text) { const a = document.createElement('a'); a.href = 
 /* The hangar: every drone keeps its own changes. proj.pick is the one in use, and proj.fleet holds the ones that were changed and put away. */
 const drones = () => Object.entries(P.FLEET);
 function pickDrone(k) {
-  if (!P.FLEET[k] || k === proj.pick) return; settle(); const was = !!fly, view = was && fly.view; if (was) stopFly(); proj.fleet[proj.pick] = proj.drone; proj.drone = proj.fleet[k] || P.FLEET[k].make(); delete proj.fleet[k]; proj.pick = k; sel = { k: tab === 'drone' ? 'drone' : 'env' }; refresh(); commit();
+  if (own || !P.FLEET[k] || k === proj.pick) return; settle(); const was = !!fly, view = was && fly.view; if (was) stopFly(); proj.fleet[proj.pick] = proj.drone; proj.drone = proj.fleet[k] || P.FLEET[k].make(); delete proj.fleet[k]; proj.pick = k; sel = { k: tab === 'drone' ? 'drone' : 'env' }; refresh(); commit();
   if (was) { startFly(); if (fly) fly.view = view; } toast(P.FLEET[k].name + (was ? ' is on the pad' : ' chosen'), 'good'); if (tab === 'drone' && !was) frameSel();
 }
 /* The worlds work the same way: proj.place is the one you are in, and proj.places holds the others you have changed. */
 const freshWorld = k => { const s = k === 'mine' ? sample() : { objects: L.objects(k), env: clone(L.PLACES[k].env) }; return { objects: s.objects, env: s.env }; };
 const sameWorld = (k, w) => k !== 'mine' && JSON.stringify([w.objects, w.env]) === JSON.stringify(Object.values(freshWorld(k)));
 function pickWorld(k) {
-  if (!L.PLACES[k] || k === proj.place) return; settle(); const was = !!fly, view = was && fly.view; if (was) stopFly(); const now = { objects: proj.objects, env: proj.env }; if (!sameWorld(proj.place, now)) proj.places[proj.place] = now;
+  if (own || !L.PLACES[k] || k === proj.place) return; settle(); const was = !!fly, view = was && fly.view; if (was) stopFly(); const now = { objects: proj.objects, env: proj.env }; if (!sameWorld(proj.place, now)) proj.places[proj.place] = now;
   const w = proj.places[k] || freshWorld(k); delete proj.places[k]; proj.place = k; proj.objects = w.objects; proj.env = w.env; sel = { k: tab === 'drone' ? 'drone' : 'env' }; refresh(true); commit(); if (was) { startFly(); if (fly) fly.view = view; } toast(was ? `You are at: ${L.PLACES[k].name}` : `${L.PLACES[k].name} chosen`, 'good');
 }
 const nextWorld = () => { const k = Object.keys(L.PLACES); pickWorld(k[(k.indexOf(proj.place) + 1) % k.length]); };
@@ -371,7 +397,7 @@ function layout() {
   [['#hideL', L, '\u2039', '\u203a', 'left', '['], ['#hideR', Q, '\u203a', '\u2039', 'right', ']']].forEach(([id, off, a, z, n, key]) => { const e = $(id); e.textContent = off ? z : a; e.title = `${off ? 'Show' : 'Hide'} the ${n} panel (${key})`; e.setAttribute('aria-label', `${off ? 'Show' : 'Hide'} the ${n} panel`); e.setAttribute('aria-expanded', String(!off)); });
   $('#fullx').hidden = !full; try { localStorage.setItem(KEY + '-panels', JSON.stringify(hidden)); } catch (e) { /* not kept */ } setTimeout(resize);
 }
-function togglePanel(n) { if (full) return setFull(false); hidden[n] = !hidden[n]; layout(); }
+function togglePanel(n) { if (own) return; if (full) return setFull(false); hidden[n] = !hidden[n]; layout(); }
 function setFull(on) {
   full = on; layout(); const d = document, r = d.documentElement; try { if (on && r.requestFullscreen && !d.fullscreenElement) r.requestFullscreen().catch(() => {}); if (!on && d.fullscreenElement) d.exitFullscreen().catch(() => {}); } catch (e) { /* the panels still hide */ }
   ren.domElement.focus({ preventScroll: true });
@@ -382,7 +408,7 @@ const ACT = {
   factory: () => { const d = P.FLEET[proj.pick]; proj.drone = d.make(); sel = { k: 'drone' }; refresh(); commit(); toast(`${d.name} is back to how it came. Undo brings your changes back.`, 'good', 5000); },
   front: () => doTrick('front'), back: () => doTrick('back'), rollL: () => doTrick('left'), rollR: () => doTrick('right'), flip: () => doTrick(flipWay()), roll: () => doTrick(rollWay()),
   addsense: () => { stopFly(); const add = k => { if (!proj.drone.parts.some(x => x.type === k)) addPart(k); }; add('depth'); add('flow'); startFly(); toast('Depth camera and optical flow added.', 'good', 5000); },
-  takeoff: () => fly.sim.takeoff(2), land: () => { hold(); fly.sim.land(); }, home: () => { hold(); fly.sim.goHome(); }, kill: () => fly.sim.disarm('Motors stopped'), pause: () => { fly.paused = !fly.paused; toast(fly.paused ? 'Paused' : 'Flying again'); }, reset: resetFly,
+  takeoff: () => { if (own && fly.paused) return; fly.sim.takeoff(2); }, land: () => { hold(); fly.sim.land(); }, home: () => { if (own) return toast('Fly to the next gate, or press Restart.'); hold(); fly.sim.goHome(); }, kill: () => fly.sim.disarm('Motors stopped'), pause: () => { if (own) return toast('A race cannot be paused.'); fly.paused = !fly.paused; toast(fly.paused ? 'Paused' : 'Flying again'); }, reset: resetFly,
   csv: () => saveFile('flight.csv', 'seconds,x_m,y_m,z_m,speed_mps,battery_v,current_a,charge,mode\n' + fly.rec.map(r => r.map(v => typeof v === 'number' ? +v.toFixed(3) : v).join(',')).join('\n')),
   frame: frameSel, top: () => viewFrom([0.001, 0, 1]), side: () => viewFrom([0, 1, 0.12]), del, dup, ground: () => { const o = byId(sel.id); if (!o) return; o.pos[2] = groundAt(o.pos[0], o.pos[1]); refresh(); commit(); },
   fresh: () => { const s = freshWorld(proj.place); proj.objects = s.objects; proj.env = s.env; sel = { k: 'env' }; refresh(true); commit(); toast(`${L.PLACES[proj.place].name} is back to how it came. Undo brings your changes back.`, 'good', 5000); }, map: () => { mapOn = $('#map').hidden; $('#map').hidden = !mapOn; },
@@ -418,9 +444,9 @@ function events() {
   });
   let sc = null; document.addEventListener('pointerdown', e => { const l = e.target.closest('[data-scrub]'); if (l) { const i = document.getElementById(l.dataset.scrub); sc = { i, x: e.clientX, v: +i.value, m: 0 }; try { l.setPointerCapture(e.pointerId); } catch (x) { /* the finger is already gone */ } } }); document.addEventListener('pointercancel', () => { sc = null; }); document.addEventListener('pointermove', e => { if (sc && !sc.i.isConnected) sc = null; if (!sc) return; const st = +sc.i.step || 1, v = sc.v + Math.round((e.clientX - sc.x) / 4) * st; if (Math.abs(e.clientX - sc.x) > 3) { sc.m = 1; sc.i.value = r3(Math.max(+sc.i.min, Math.min(+sc.i.max, v)), 4); if (/^(obj|part|env)/.test(sc.i.dataset.p)) onField({ target: sc.i }, true); } }); document.addEventListener('pointerup', () => { if (sc && sc.m) onField({ target: sc.i }, false); sc = null; });
   addEventListener('keydown', e => {
-    const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !/checkbox|range/.test(e.target.type); if ($('#help').open || $('#phonebox').open || typing) return; const c = e.code, mod = e.ctrlKey || e.metaKey;
+    const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !/checkbox|range/.test(e.target.type); if ($('#help').open || $('#phonebox').open || typing || !own && g.Racing && g.Racing.open) return; const c = e.code, mod = e.ctrlKey || e.metaKey;
     if (mod && c === 'KeyZ') { e.preventDefault(); return travel(e.shiftKey ? 1 : -1); } if (mod) return;
-    if (c === 'BracketLeft' || c === 'BracketRight') return togglePanel(c === 'BracketLeft' ? 'left' : 'right'); if (c === 'Backslash') return setFull(!full); if (c === 'Escape' && full) return setFull(false);
+    if (c === 'BracketLeft' || c === 'BracketRight') return togglePanel(c === 'BracketLeft' ? 'left' : 'right'); if (c === 'Backslash') return setFull(!full); if (c === 'Escape' && full) return setFull(false); if (own && (!fly || g.Racing.open)) return;
     if (fly) { if (/^(Key[WASDQE]|Arrow|Space|Shift)/.test(c)) { keys.add(c); if (e.target.tagName !== 'BUTTON' || c !== 'Space') e.preventDefault(); else e.target.blur(); return; } if (e.repeat) return; const m = { KeyT: 'takeoff', KeyL: 'land', KeyH: 'home', KeyK: 'kill', KeyP: 'pause', KeyZ: 'flip', KeyC: 'roll', KeyU: 'sound', Backspace: 'reset' }[c]; if (m) { ACT[m](); panels(); e.preventDefault(); } if (c === 'KeyN' && scen) { ACT.map(); viewbar(); } if (c === 'KeyV') { fly.view = VIEWS[(VIEWS.indexOf(fly.view) + 1) % VIEWS.length]; viewbar(); } if (c === 'KeyM') { const k = Object.keys(MODES); fly.sim.mode = k[(k.indexOf(fly.sim.mode) + 1) % 3]; if (fly.sim.mode === 'hover') hold(); toast(MODES[fly.sim.mode]); panels(); } return; }
     const t = { KeyG: 'translate', KeyR: 'rotate', KeyS: 'scale' }[c]; if (t) { tool = t; attach(); viewbar(); } else if (c === 'KeyX' || c === 'Delete' || c === 'Backspace') del(); else if (c === 'KeyD' && e.shiftKey) dup(); else if (c === 'KeyF') frameSel(); else if (c === 'Escape') select({ k: tab === 'drone' ? 'drone' : 'env' }); else if (/^(Numpad|Digit)[137]$/.test(c)) viewFrom({ 1: [1, 0, 0.05], 3: [0, -1, 0.05], 7: [0.001, 0, 1] }[c.slice(-1)]);
   });
@@ -459,8 +485,8 @@ function repair(p) {
 }
 g.App = {
   start(o) { g.Sound.init(); T = g.THREE; OC = o.OrbitControls; TC = o.TransformControls; let saved = null; try { const raw = localStorage.getItem(KEY); try { saved = JSON.parse(raw); } catch (e) { saved = {}; } } catch (e) { /* no storage: start fresh */ } try { proj = saved && repair(saved.proj); } catch (e) { proj = null; } if (!proj) { if (saved) keepBroken(); proj = first(); } if (!proj.base) { if (plain(proj) === plain(repair(sample()))) proj = first(); proj.base = 2; } // saved before the defaults changed, and never edited: use the new ones
-    init3D(); events(); try { setTab('world'); applyEnv(); } catch (e) { if (!saved) throw e; console.error(e); keepBroken(); proj = first(); setTab('world'); applyEnv(); } commit(); try { const h = JSON.parse(localStorage.getItem(KEY + '-panels')); if (h) { hidden.left = !!h.left; hidden.right = !!h.right; } } catch (e) { /* both shown */ } layout(); if (g.Phone) g.Phone.start(phoneApi); if (g.Pocket) g.Pocket.start(phoneApi); $('#boot') && ($('#boot').textContent = 'Loading the physics'); buttons(); },
+    init3D(); events(); try { setTab('world'); applyEnv(); } catch (e) { if (!saved) throw e; console.error(e); keepBroken(); proj = first(); setTab('world'); applyEnv(); } commit(); try { const h = JSON.parse(localStorage.getItem(KEY + '-panels')); if (h) { hidden.left = !!h.left; hidden.right = !!h.right; } } catch (e) { /* both shown */ } layout(); if (g.Phone) g.Phone.start(phoneApi); if (g.Pocket) g.Pocket.start(phoneApi); if (g.Racing) g.Racing.start(raceApi); $('#boot') && ($('#boot').textContent = 'Loading the physics'); buttons(); },
   physicsReady(r) { R = r; $('#boot') && $('#boot').remove(); buttons(); },
-  _: { drawFlight, follow: p => follow(p), sky: () => sky, floor: () => floor, get proj() { return proj; }, get fly() { return fly; }, setTab, startFly, stopFly, select, commit, refresh, physics, addObj, addPart, get scen() { return scen; }, pickWorld, pickDrone, ren: () => ren, world: () => world, hud, camW: () => camW, orbW: () => orbW },
+  _: { drawFlight, follow: p => follow(p), sky: () => sky, floor: () => floor, get proj() { return proj; }, get fly() { return fly; }, setTab, startFly, stopFly, select, commit, refresh, physics, get own() { return own; }, addObj, addPart, get scen() { return scen; }, pickWorld, pickDrone, ren: () => ren, world: () => world, hud, camW: () => camW, orbW: () => orbW },
 };
 })(window);

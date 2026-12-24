@@ -8,7 +8,7 @@ const now = () => performance.now(), fresh = () => !!(axes && now() - at < LOST)
 const say = o => g.Link.send(conn, o);
 
 /* Who this window is. Kept for the tab, so that the phone finds the simulator again after a reload. A second tab gets a code of its own. */
-const free = id => !navigator.locks ? Promise.resolve(true) : new Promise(ok => { navigator.locks.request('fpvweb-' + id, { ifAvailable: true }, l => { ok(!!l); return l ? new Promise(() => {}) : undefined; }).catch(() => ok(true)); });
+const free = id => g.Link.claim(id).then(l => !!l);
 async function identity(renew) {
   let s = null; try { s = renew ? null : JSON.parse(sessionStorage.getItem(MEM)); } catch (e) { /* make a new one */ }
   if (!s || !/^drone-\w{20}$/.test(s.id) || !(await free(s.id))) { s = { id: 'drone-' + g.Link.random(20), key: g.Link.random(16), token: g.Link.random(16) }; await free(s.id); }

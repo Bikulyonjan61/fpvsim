@@ -10,6 +10,7 @@
 <link rel="icon" href="phone/icon.png"><link rel="apple-touch-icon" href="phone/icon.png">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/pocket.css">
+<link rel="stylesheet" href="css/race.css">
 </head>
 <body data-tab="world">
 <header id="top">
@@ -25,6 +26,8 @@
   <select id="pick" aria-label="Drone"></select>
   <button id="full" title="Full screen (\)">Full screen</button>
   <button id="simple" hidden>Simple view</button>
+  <div id="roombar" hidden><b id="rbarcode"></b><button id="rbagain" title="Back to the gate you cleared last (Backspace)">Restart at last gate</button><button id="rbmode" title="Flight mode (M)">Mode</button><button id="rbmenu">Room and ranking</button></div>
+  <button id="rbopen" title="Race with friends">Room</button>
   <button id="phone" aria-pressed="false">Phone</button>
   <button id="fly" class="go">Fly</button>
 </header>
@@ -41,12 +44,17 @@
   </section>
   <aside id="right" aria-label="Details"></aside>
 </main>
+<div id="race" hidden>
+  <ol id="rboard"></ol>
+  <div id="rinfo"><b id="rpos"></b><b id="rtime"></b><span id="rgate"></span><span id="rway"><i id="rarrow"></i><span id="rdist"></span></span><span id="rnote"></span></div>
+  <div id="rbig" aria-live="assertive"></div>
+</div>
 <div id="pk" hidden>
   <div id="pkhome">
     <h2>FPV drone simulator</h2>
     <label for="pkw">World</label><select id="pkw"></select><p id="pkwa"></p>
     <label for="pkd">Drone</label><select id="pkd"></select><p id="pkda"></p>
-    <button id="pkfly" class="go" disabled>Loading</button>
+    <div class="pkgos"><button id="pkfly" class="go" disabled>Loading</button><button id="pkroom">Race with friends</button></div>
     <p>Left thumb: up, down and turn. Right thumb: forward, back and sideways. More room if you hold the phone sideways.</p>
     <p id="pktip" hidden>For full screen, tap Share, then Add to Home Screen, and open it from the new icon.</p>
     <button id="pked">Open the full editor</button>
@@ -57,16 +65,17 @@
     <div class="top"><button data-b="exit">Exit</button><span id="pkstate"></span><span><small>Height</small><b id="pkalt"></b></span><span><small>Speed</small><b id="pkspd"></b></span><span><small>Battery</small><b id="pkbat"></b></span><button data-b="menu">Menu</button></div>
     <div class="mid"><button data-b="go" id="pkgo" class="go">Take off</button><button data-b="view" id="pkview">View</button><button data-b="flip" id="pkflip">Flip</button><button data-b="roll" id="pkroll">Roll</button></div>
     <div id="pkmenu" hidden><div class="sheet">
-      <button data-b="pause" id="pkpause">Pause</button><button data-b="mode" id="pkmode">Mode</button><button data-b="speed" id="pkspeed">Sticks</button><button data-b="home" id="pkback">Return home</button><button data-b="reset">Start again</button><button data-b="sound" id="pksound">Sound</button><button data-b="map" id="pkmap">Map</button><button data-b="full" id="pkfull">Full screen</button><button data-b="kill" id="pkkill" class="hold">Hold to stop motors</button><button data-b="menu" class="wide">Close</button>
+      <button data-b="pause" id="pkpause">Pause</button><button data-b="mode" id="pkmode">Mode</button><button data-b="speed" id="pkspeed">Sticks</button><button data-b="home" id="pkback">Return home</button><button data-b="reset" id="pkreset">Start again</button><button data-b="sound" id="pksound">Sound</button><button data-b="map" id="pkmap">Map</button><button data-b="full" id="pkfull">Full screen</button><button data-b="room" id="pkranks">Room and ranking</button><button data-b="kill" id="pkkill" class="hold">Hold to stop motors</button><button data-b="menu" class="wide">Close</button>
     </div></div>
   </div>
 </div>
+<section id="room" role="dialog" aria-modal="true" aria-labelledby="rtitle" hidden><div class="card" id="rcard"></div></section>
 <dialog id="help"><h2>Keys and tips</h2><div class="cols">
 <div><h3>Editing</h3><dl><dt>Drag</dt><dd>Turn the view</dd><dt>Right drag</dt><dd>Slide the view</dd><dt>Wheel</dt><dd>Zoom</dd><dt>G, R, S</dt><dd>Move, rotate, scale</dd><dt>Shift D</dt><dd>Duplicate</dd><dt>X</dt><dd>Delete</dd><dt>F</dt><dd>Zoom to what is selected</dd><dt>1, 3, 7</dt><dd>Front, side and top view</dd><dt>[ and ]</dt><dd>Hide or show the side panels</dd><dt>\</dt><dd>Full screen</dd></dl></div>
 <div><h3>Flying</h3><dl><dt>T</dt><dd>Take off</dd><dt>W A S D</dt><dd>Move</dd><dt>Q, E</dt><dd>Turn</dd><dt>Space, Shift</dt><dd>Up, down</dd><dt>Z, C</dt><dd>Flip, roll. Hold S or A for the other way</dd><dt>L, H</dt><dd>Land, return home</dd><dt>V</dt><dd>Change view</dd><dt>N</dt><dd>Show or hide the map</dd><dt>M</dt><dd>Change flight mode</dd><dt>K</dt><dd>Stop motors</dd><dt>U</dt><dd>Sound on or off</dd><dt>P</dt><dd>Pause</dd><dt>Backspace</dt><dd>Reset the flight</dd></dl></div></div>
-<p>A USB gamepad or an FPV radio in joystick mode also works, where the browser allows it. To use your phone, click Phone at the top.</p><form method="dialog"><button class="go">Close</button></form></dialog>
+<p>A USB gamepad or an FPV radio in joystick mode also works, where the browser allows it. To use your phone, click Phone at the top. To race with friends, click Room.</p><form method="dialog"><button class="go">Close</button></form></dialog>
 <dialog id="phonebox" aria-labelledby="phoneh"><h2 id="phoneh">Use your phone as the controller</h2><div id="phonebody"></div><form method="dialog"><button class="go">Close</button></form></dialog>
-<script src="js/parts.js"></script><script src="js/world.js"></script><script src="js/places.js"></script><script src="js/flight.js"></script><script src="js/scene.js"></script><script src="lib/qrcode.js"></script><script src="lib/peerjs.min.js"></script><script src="js/link.js"></script><script src="js/phone.js"></script><script src="js/touch-sticks.js"></script><script src="js/pocket.js"></script><script src="js/sound.js"></script><script src="js/app.js"></script>
+<script src="js/parts.js"></script><script src="js/world.js"></script><script src="js/places.js"></script><script src="js/flight.js"></script><script src="js/scene.js"></script><script src="lib/qrcode.js"></script><script src="lib/peerjs.min.js"></script><script src="js/link.js"></script><script src="js/phone.js"></script><script src="js/touch-sticks.js"></script><script src="js/pocket.js"></script><script src="js/sound.js"></script><script src="js/race.js"></script><script src="js/room.js"></script><script src="js/racing.js"></script><script src="js/app.js"></script>
 <script src="lib/engine.js"></script>
 <script>
 (async () => {

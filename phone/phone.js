@@ -67,7 +67,7 @@ for (const t of ['gesturestart', 'contextmenu', 'selectstart', 'dblclick']) docu
 
 /* ---- screen ---- */
 let sayN = null, sayT = 0; function say(t, isBad) { const e = $('say'); e.textContent = t; e.className = isBad ? 'bad' : ''; e.hidden = false; clearTimeout(sayT); sayT = setTimeout(() => { e.hidden = true; }, 3000); }
-const GO = { start: 'Start flying', takeoff: 'Take off', land: 'Land', reset: 'Try again', resume: 'Resume' }, put = (i, t) => { const e = $(i); if (e.textContent !== t) e.textContent = t; };
+const GO = { wait: 'Get ready', start: 'Start flying', takeoff: 'Take off', land: 'Land', reset: 'Try again', resume: 'Resume' }, put = (i, t) => { const e = $(i); if (e.textContent !== t) e.textContent = t; };
 function paint() {
   const stale = live && now() - stAt > 1500, fine = live && !stale, FLY = 'Fly on this phone instead';
   const c = !L.works() ? ['This browser is too old', 'Update it, or open the link in Safari or Chrome.'] : bad ? ['Scan the code again', 'On your computer, click Phone in the simulator and point this phone\'s camera at the code.', FLY] : taken ? ['Another phone took over', '', 'Take control back'] : live ? null
