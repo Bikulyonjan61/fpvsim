@@ -156,12 +156,6 @@ class Scenery {
     const max = m.instanceMatrix.count; if (l.length > max) { l.sort((a, b) => a[0] - b[0]); l.length = max; } const lim = l.length < max ? R : Math.min(R, l[max - 1][0] - 2.6); this.lr = lim; e.w = lim; const M = new T.Matrix4(), p = new T.Vector3(), q = new T.Quaternion(), s = new T.Vector3(), c = new T.Color(); l.forEach(([, it], i) => { m.setMatrixAt(i, M.compose(p.set(...it.p), q.set(...it.q), s.set(...it.s))); m.setColorAt(i, c.set(it.c)); }); m.count = l.length; m.visible = l.length > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
   }
   light(sky, ground) { const day = sky.day; if (this.data.land) skin('land').map = ground; const k = Math.max(0, Math.min(1, (0.5 - day) / 0.35)); skin('win').emissiveIntensity = k * 0.75; skin('glass').emissiveIntensity = k * 0.6; skin('glow').emissiveIntensity = 0.35 + k * 1.6; const p = skin('pool'); p.opacity = k * 0.4; p.visible = k > 0.02; sky.hemi.intensity += k * (g.Places.PLACES[this.key].glow || 0); }
-  /* Draws everything once, very small, so that nothing has to be sent to the graphics chip in the middle of a flight. */
-  warm(R, scene, cam, mirror) {
-    if (this.ready) return; this.ready = true; const T = g.THREE, was = [], v = R.getViewport(new T.Vector4()), rt = new T.WebGLRenderTarget(4, 4, { colorSpace: T.SRGBColorSpace, internalFormat: 'RGBA8' }), wet = mirror && this.waters.length ? new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType }) : null; rt.isXRRenderTarget = true; // the same kind as Real.Picture and Real.Mirror draw into, or everything would be prepared twice
-    this.g.traverse(m => { if (m.isMesh) { was.push([m, m.visible, m.frustumCulled]); m.visible = true; m.frustumCulled = false; } });
-    try { for (const t of [rt, wet]) if (t) { R.setRenderTarget(t); R.render(scene, cam); } } finally { R.setRenderTarget(null); R.setViewport(v); rt.dispose(); if (wet) wet.dispose(); was.forEach(([m, a, b]) => { m.visible = a; m.frustumCulled = b; }); }
-  }
   /* Height of the closest water in reach, or null. */
   waterNear(x, y, far) { let best = far, z = null; for (const w of this.waters) { const d = Math.hypot(w.p[0] - x, w.p[1] - y) - w.r; if (d < best) { best = d; z = w.p[2]; } } return z == null ? null : { z, k: Math.min(1, (far - best) / (far * 0.35)) }; }
   dispose() { this.g.removeFromParent(); this.g.traverse(m => { if (m.isInstancedMesh) m.dispose(); }); this.own.forEach(x => x.dispose()); }

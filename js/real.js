@@ -4,30 +4,12 @@
 'use strict';
 const T = () => g.THREE, V = (x, y, z) => new (T().Vector3)(x, y, z);
 
-/* ---------- noise ---------- */
-function rng(s) { return () => { let t = s += 0x6D2B79F5; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-/* Smooth noise that repeats after px by py steps, from -1 to 1. */
-function lattice(seed) { const r = rng(seed), G = new Float32Array(65536); for (let i = 0; i < 65536; i++) G[i] = r() * 2 - 1; const s = t => t * t * t * (t * (t * 6 - 15) + 10); return (x, y, px, py) => { const a = Math.floor(x), b = Math.floor(y), u = s(x - a), v = s(y - b), at = (i, j) => G[(((i % px) + px) % px) * 251 + (((j % py) + py) % py) * 1021 + px * 17 & 65535], p = at(a, b), q = at(a, b + 1); return p + (at(a + 1, b) - p) * u + (q + (at(a + 1, b + 1) - q) * u - p - (at(a + 1, b) - p) * u) * v; }; }
-function fbm(n, u, v, fu, fv, oct) { let s = 0, a = 1, w = 0; for (let i = 0; i < oct; i++) { s += a * n(u * fu, v * fv, fu, fv); w += a; a *= 0.5; fu *= 2; fv *= 2; } return s / w; }
-/* Lays many small shapes on top of each other, for leaves and grass. */
-function pile(N, count, seed, shape) { const h = new Float32Array(N * N), r = rng(seed); for (let k = 0; k < count; k++) { const { l, w, a } = shape(r), cx = r() * N, cy = r() * N, c = Math.cos(a), s = Math.sin(a), R = Math.ceil(Math.max(l, w)), z = 0.25 + 0.6 * k / count + r() * 0.1; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const u = (i * c + j * s) / l, v = (-i * s + j * c) / w, d = u * u + Math.abs(v) ** 1.6; if (d >= 1) continue; const x = ((cx + i | 0) % N + N) % N, y = ((cy + j | 0) % N + N) % N, q = z + 0.16 * (1 - Math.abs(v)) - 0.12 * u * u; if (q > h[y * N + x]) h[y * N + x] = q; } } return h; }
-const KIND = {
-  grain: [256, (n, u, v) => 0.5 + 0.42 * fbm(n, u, v, 24, 24, 3)],
-  stone: [512, (n, u, v) => { const a = fbm(n, u, v, 6, 6, 6), p = n(u * 60 + 9, v * 60 + 4, 60, 60); return 0.55 + 0.38 * a - (p > 0.62 ? (p - 0.62) * 0.9 : 0); }],
-  metal: [256, (n, u, v) => 0.5 + 0.3 * n(u * 3, v * 120, 3, 120) + 0.16 * fbm(n, u, v, 48, 48, 2)],
-  bark: [256, (n, u, v) => { const w = 0.06 * fbm(n, u, v, 4, 4, 3), a = Math.abs(fbm(n, u + w, v, 14, 3, 4)); return 0.18 + 1.5 * Math.min(0.5, a) + 0.1 * n(u * 60, v * 60, 60, 60); }],
-  cloth: [256, (n, u, v) => { const a = Math.sin(u * Math.PI * 80) * 0.5 + 0.5, b = Math.sin(v * Math.PI * 80) * 0.5 + 0.5, k = (Math.floor(u * 40) + Math.floor(v * 40)) % 2; return 0.3 + 0.35 * (k ? a : b) + 0.14 * fbm(n, u, v, 5, 5, 3); }],
-  wave: [512, (n, u, v) => 0.5 + 0.45 * fbm(n, u, v, 5, 5, 5)],
-  leaf: [512, null, (N) => pile(N, 2600, 7, r => ({ l: 13 + r() * 10, w: 5 + r() * 4, a: r() * 6.3 }))],
-  grass: [512, null, (N) => pile(N, 5200, 11, r => ({ l: 14 + r() * 16, w: 1.6 + r() * 1.2, a: r() * 6.3 }))],
-};
+/* ---------- patterns ---------- */
 const maps = {};
-/* One picture for each kind of surface. Red and green: which way it slopes. Blue: height. Alpha: how rough. */
+/* A picture for each kind of surface, from noise.js. It is empty until its pattern has arrived; nothing is drawn before that. */
 function surface(k) {
-  if (maps[k]) return maps[k]; const Q = T(), [N, f, make] = KIND[k], n = lattice(k.length * 97 + k.charCodeAt(0)), d = new Uint8Array(N * N * 4); let h = make ? make(N) : new Float32Array(N * N); if (f) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) h[j * N + i] = f(n, i / N, j / N);
-  let sum = 0; for (const x of h) sum += x; const mean = sum / h.length, dev = 0.17 / Math.sqrt(h.reduce((a, x) => a + (x - mean) ** 2, 0) / h.length + 1e-9), at = (i, j) => h[((j + N) % N) * N + (i + N) % N]; let e = 0; const S = new Float32Array(N * N * 2); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = at(i + 1, j) - at(i - 1, j), b = at(i, j + 1) - at(i, j - 1); S[(j * N + i) * 2] = a; S[(j * N + i) * 2 + 1] = b; e += a * a + b * b; } const q = 0.42 / Math.sqrt(e / h.length + 1e-12), c = v => Math.max(0, Math.min(255, Math.round(v)));
-  for (let i = 0; i < N * N; i++) { const u = i % N / N, v = (i / N | 0) / N; d[i * 4] = c(128 + S[i * 2] * q * 127); d[i * 4 + 1] = c(128 + S[i * 2 + 1] * q * 127); d[i * 4 + 2] = c((0.5 + (h[i] - mean) * dev) * 255); d[i * 4 + 3] = c((0.5 + 0.5 * fbm(n, u, v, 4, 4, 5)) * 255); }
-  const t = new Q.DataTexture(d, N, N, Q.RGBAFormat); t.wrapS = t.wrapT = Q.RepeatWrapping; t.magFilter = Q.LinearFilter; t.minFilter = Q.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true; return maps[k] = t;
+  if (maps[k]) return maps[k]; const Q = T(), N = g.Noise.size(k), t = new Q.DataTexture(null, N, N, Q.RGBAFormat); t.wrapS = t.wrapT = Q.RepeatWrapping; t.magFilter = Q.LinearFilter; t.minFilter = Q.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2;
+  const fill = d => { t.image.data = d; t.needsUpdate = true; }; if (g.Noise.get(k)) fill(g.Noise.get(k)); else g.Noise.ready(k).then(fill); return maps[k] = t;
 }
 /* Normal map from a drawing where white is high. */
 function normals(canvas, strength) {
@@ -42,7 +24,7 @@ function uniforms() { if (U.rRimC) return U; const Q = T(); blank = new Q.DataTe
 /* o.kind: surface from KIND. size: metres for one picture. bump, rough, tint: how strong. world: the pattern stays still in the world (else it moves with the thing).
    flat: lies on the ground. kind2 + mask: a second surface, chosen by colour. calm: where the surface is smooth paint, chosen by colour. sss: light that comes through. thick: metres of thickness. rim: edge light. mirror: 'water' or 'mat'. */
 function dress(m, o) {
-  o = Object.assign({ kind: 'grain', size: 0.012, bump: 0.25, rough: 0.25, tint: 0.06, rim: 0.1, sss: 0, thick: 0.01 }, o); const u = uniforms(), own = { rT: { value: surface(o.kind) }, rA: { value: new (T().Vector4)(1 / o.size, o.bump, o.rough, o.tint) }, rB: { value: V(o.sss, o.rim, o.thick) }, rT2: { value: o.kind2 ? surface(o.kind2) : null } }, was = m.onBeforeCompile;
+  o = Object.assign({ kind: 'grain', size: 0.012, bump: 0.25, rough: 0.25, tint: 0.06, rim: 0.1, sss: 0, thick: 0.01 }, o); const u = uniforms(), own = { rT: { value: surface(o.kind) }, rA: { value: new (T().Vector4)(1 / o.size, o.bump, o.rough, o.tint) }, rB: { value: V(o.sss, o.rim, o.thick) }, rT2: { value: o.kind2 ? surface(o.kind2) : null }, rMacro: { value: o.macro == null ? 0.35 : o.macro } }, was = m.onBeforeCompile;
   const pick = (t, s) => o.flat ? `texture2D(${t}, rP.xy*${s})` : `triSample(${t}, rP*${s}, rw)`; m.userData.dress = o;
   m.onBeforeCompile = (p, r) => {
     was && was.call(m, p, r); Object.assign(p.uniforms, u, own); const rep = (f, a, b) => { if (!p[f].includes(a)) throw new Error('Simulator: the 3D engine changed, missing ' + a); p[f] = p[f].replace(a, b); };
@@ -59,7 +41,7 @@ rThru = directionalShadowMatrix[0] * (rW + vec4(rSun * rB.z, 0.0));
 #endif
 ${o.world ? 'rP = rW.xyz; rN = inverseTransformDirection(transformedNormal, viewMatrix);' : 'rP = transformed; rN = objectNormal;'}`);
     rep('fragmentShader', '#include <common>', `#include <common>
-varying vec3 rP; varying vec3 rN; varying vec3 rWp; varying vec4 rThru; uniform sampler2D rT; ${o.kind2 ? 'uniform sampler2D rT2;' : ''} uniform vec4 rA; uniform vec3 rB, rRimC, rSun, rAxX, rAxY; uniform float rTime, rFar;
+varying vec3 rP; varying vec3 rN; varying vec3 rWp; varying vec4 rThru; uniform sampler2D rT; ${o.kind2 ? 'uniform sampler2D rT2;' : ''} uniform vec4 rA; uniform vec3 rB, rRimC, rSun, rAxX, rAxY; uniform float rTime, rFar, rMacro;
 ${o.mirror ? 'uniform sampler2D rMir; uniform mat4 rMirM; uniform float rMirOn;' : ''}
 #ifndef USE_NORMALMAP_OBJECTSPACE
 uniform mat3 normalMatrix;
@@ -88,7 +70,7 @@ ${o.calm ? `{ vec3 c = diffuseColor.rgb; rCalm = 1.0 - 0.88 * ${o.calm}; rt.g *=
 vec3 rg = ${o.world ? 'mat3(viewMatrix)' : 'normalMatrix'} * rt.g; rg -= normal * dot(rg, normal); normal = normalize(normal - rg * rA.y * rd${o.world ? '' : ' * faceDirection'});
 roughnessFactor = clamp(roughnessFactor * (1.0 + rd * rA.z * 2.0 * (rt.r - 0.5)) + rd * rA.z * 0.2 * (0.5 - rt.h), 0.04, 1.0);
 diffuseColor.rgb *= max(0.0, 1.0 + rd * rA.w * 2.0 * (rt.h - 0.5)); }
-${o.world && o.macro !== 0 ? `{ float ma = ${o.flat ? 'texture2D(rT, rP.xy*rA.x*0.117).a + texture2D(rT, rP.yx*rA.x*0.0163).a' : '2.0 * texture2D(rT, (rP.xy + rP.zx * 0.7 + rP.yz * 0.3)*rA.x*0.117).a'}; diffuseColor.rgb *= 1.0 + ${(o.macro || 0.35).toFixed(3)} * rCalm * (ma - 1.0); }` : ''}
+${o.world ? `{ float ma = ${o.flat ? 'texture2D(rT, rP.xy*rA.x*0.117).a + texture2D(rT, rP.yx*rA.x*0.0163).a' : '2.0 * texture2D(rT, (rP.xy + rP.zx * 0.7 + rP.yz * 0.3)*rA.x*0.117).a'}; diffuseColor.rgb *= 1.0 + rMacro * rCalm * (ma - 1.0); }` : ''}
 ${o.after || ''}`}
 { vec3 dn = fwidth(normal); roughnessFactor = min(1.0, sqrt(roughnessFactor * roughnessFactor + min(0.3, 0.6 * dot(dn, dn)))); } // bumps too small to draw make a surface dull, not sparkling`);
     const LB = T().ShaderChunk.lights_fragment_begin, LA = 'getDirectionalLightInfo( directionalLight, directLight );'; if (!LB.includes(LA)) throw new Error('Simulator: the 3D engine changed, sun');
@@ -111,7 +93,7 @@ ${o.mirror === 'water' ? 'mu += wn.xy * vec2(0.18, 0.3) / (1.0 + mq.w * 0.02); m
 reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, mc * F, rMirOn);` : ''}
 reflectedLight.indirectSpecular += rRimC * pow(1.0 - nv, 4.0) * rB.y * (0.3 + 0.7 * up); }`);
   };
-  m.customProgramCacheKey = () => 'look' + [o.world, o.flat, o.kind2, o.mask, o.calm, o.mirror, o.macro, o.after, o.leaves, m.userData.key].join('|'); return m;
+  m.customProgramCacheKey = () => 'look' + [o.world, o.flat, o.kind2, o.mask, o.calm, o.mirror, o.after, o.leaves, m.userData.key].join('|'); return m;
 }
 
 /* ---------- soft sun shadows ---------- */
@@ -149,13 +131,17 @@ class SunMaps {
     const S = (f, u) => new Q.ShaderMaterial({ vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'precision highp sampler2D;\n' + f, uniforms: u, depthTest: false, depthWrite: false }); this.tri = new Q.Mesh(new Q.BufferGeometry().setAttribute('position', new Q.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))); this.tri.frustumCulled = false; this.flat = new Q.OrthographicCamera(-1, 1, 1, -1, 0, 1); const k = big / 512 | 0;
     this.small = S(`#include <packing>
 uniform sampler2D tD; uniform vec3 g; uniform float r; void main(){ ivec2 o = ivec2(gl_FragCoord.xy) * ${k}; vec2 m = vec2(1e4, -1e4); for (int i = 0; i < ${k}; i++) for (int j = 0; j < ${k}; j++) { ivec2 q = o + ivec2(i, j); float d = unpackRGBAToDepth(texelFetch(tD, q, 0)); d = d >= 1.0 ? 900.0 : d * r - g.z - dot(g.xy, (vec2(q) + 0.5) / ${big}.0); m = vec2(min(m.x, d), max(m.y, d)); } gl_FragColor = vec4(m, 0.0, 1.0); }`, { tD: { value: this.a.texture }, g: { value: V(0, 0, 0) }, r: { value: 1 } });
-    this.grow = S('uniform sampler2D tI; void main(){ vec2 m = vec2(1e4, -1e4); for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) { vec2 q = texelFetch(tI, clamp(ivec2(gl_FragCoord.xy) + ivec2(i, j), ivec2(0), ivec2(511)), 0).xy; m = vec2(min(m.x, q.x), max(m.y, q.y)); } gl_FragColor = vec4(m, 0.0, 1.0); }', { tI: { value: this.i0.texture } });
+    this.grow = S('uniform sampler2D tI; void main(){ vec2 m = vec2(1e4, -1e4); for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) { vec2 q = texelFetch(tI, clamp(ivec2(gl_FragCoord.xy) + ivec2(i, j), ivec2(0), ivec2(511)), 0).xy; m = vec2(min(m.x, q.x), max(m.y, q.y)); } gl_FragColor = vec4(m, 0.0, 1.0); }', { tI: { value: this.i0.texture } }); this.begin();
   }
+  /* The surfaces may be drawn out of sight before the first shadow picture is made, so the empty pictures have to be there. */
+  begin() { const u = uniforms(); this.at = null; this.R.initRenderTarget(this.a); this.R.initRenderTarget(this.b); u.rSA.value = this.a.depthTexture; u.rSB.value = this.b.depthTexture; }
   frame(cam, half, far, size, L, X, Y, p) { // looks along the sunlight at p, moved in whole dots
     const dot = 2 * half / size, q = V(p[0], p[1], p[2]); for (const a of [X, Y]) { const k = q.dot(a); q.addScaledVector(a, Math.round(k / dot) * dot - k); } cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.near = 0; cam.far = 2 * far; cam.position.copy(q).addScaledVector(L, far); cam.up.copy(Y); cam.lookAt(q); cam.updateMatrixWorld(); cam.updateProjectionMatrix(); return q;
   }
   matrix(to, cam) { to.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse); }
   shoot(scene, cam, to, groups) { const R = this.R, bg = scene.background, ov = scene.overrideMaterial, ac = R.autoClear; try { scene.background = null; R.setRenderTarget(to); const cc = R.getClearColor(new (T().Color)()), ca = R.getClearAlpha(); R.setClearColor(0xffffff, 1); R.clear(); R.setClearColor(cc, ca); R.autoClear = false; for (const [l, m] of groups) { cam.layers.set(l); scene.overrideMaterial = m; R.render(scene, cam); } } finally { R.autoClear = ac; scene.overrideMaterial = ov; scene.background = bg; R.setRenderTarget(null); } }
+  /* What has to be translated before the first use: [thing, picture it is drawn into]. */
+  plans() { const Q = T(), g = this.tri.geometry, l = [[new Q.Mesh(g, this.small), this.i0], [new Q.Mesh(g, this.grow), this.i1]]; this.mats.forEach((m, i) => { const x = new Q.InstancedMesh(g, m, 1); x.setColorAt(0, new Q.Color()); l.push([new Q.Mesh(g, m), i < 2 ? this.a : this.b], [x, i < 2 ? this.a : this.b]); }); return l; }
   /* p: the drone, eye: the viewer, agl: height of the drone above what is below it. */
   update(scene, dir, rim, eye, p, agl, taps, v) {
     const u = uniforms(), R = this.R, L = V(dir.x, dir.y, dir.z).normalize(), X = V(0, 0, 1).cross(L).normalize(), Y = L.clone().cross(X), big = this.a.width; u.rSun.value.copy(L); u.rAxX.value.copy(X); u.rAxY.value.copy(Y); u.rRimC.value.copy(rim); u.rEye.value.set(eye[0], eye[1], eye[2]); u.rSW.value.w = taps;
@@ -202,6 +188,7 @@ float lum = dot(c.rgb, vec3(0.2126,0.7152,0.0722)); c.rgb *= pow(mix(ao, 1.0, 0.
   }
   make(w, h, samples) { const Q = T(); this.main && (this.main.depthTexture.dispose(), this.main.dispose()); this.main = new Q.WebGLRenderTarget(w, h, { samples, colorSpace: Q.SRGBColorSpace, internalFormat: 'RGBA8' }); this.main.isXRRenderTarget = true; /* film colours are put on while drawing, so bright dots cannot flicker along edges */ this.main.depthTexture = new Q.DepthTexture(w, h, Q.UnsignedIntType); const a = Math.max(2, w >> 1), b = Math.max(2, h >> 1), o = { type: Q.HalfFloatType, minFilter: Q.NearestFilter, magFilter: Q.NearestFilter, depthBuffer: false }; this.a && (this.a.dispose(), this.b.dispose()); this.a = new Q.WebGLRenderTarget(a, b, o); this.b = new Q.WebGLRenderTarget(a, b, o); this.samples = samples; }
   pass(m, to) { this.tri.material = m; this.R.setRenderTarget(to); this.R.render(this.tri, this.cam); }
+  plans() { const Q = T(), g = this.tri.geometry; if (!this.a) this.make(4, 4, 0); return [[new Q.Mesh(g, this.ao), this.a], [new Q.Mesh(g, this.blur), this.b], [new Q.Mesh(g, this.end), null]]; }
   /* ao: [reach for each metre away, least reach, most reach, strength, looks], or null for none. scale: size of the picture compared with the canvas. */
   draw(scene, cam, ao, samples, scale) {
     const Q = T(), R = this.R, s = R.getDrawingBufferSize(new Q.Vector2()).multiplyScalar(scale || 1).floor(); if (!this.main || this.main.width !== s.x || this.main.height !== s.y || this.samples !== samples) this.make(s.x, s.y, samples); R.setRenderTarget(this.main); R.render(scene, cam);
@@ -210,5 +197,5 @@ float lum = dot(c.rgb, vec3(0.2126,0.7152,0.0722)); c.rgb *= pow(mix(ao, 1.0, 0.
     this.end.uniforms.tC.value = this.main.texture; this.end.uniforms.tA.value = a.texture; this.end.uniforms.ap.value.set(1 / a.width, 1 / a.height); this.pass(this.end, null);
   }
 }
-g.Real = { surface, normals, dress, light, SunMaps, Mirror, Picture, uniforms, lattice, fbm, rng, init() { uniforms(); U.rSoft2 = { value: 1 }; patchShadows(); } };
+g.Real = { surface, normals, dress, light, SunMaps, Mirror, Picture, uniforms, lattice: g.Noise.lattice, rng: g.Noise.rng, init() { uniforms(); U.rSoft2 = { value: 1 }; patchShadows(); } };
 })(window);

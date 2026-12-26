@@ -9,9 +9,9 @@
 <meta name="theme-color" content="#1e2022"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Drone sim"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no">
 <link rel="icon" href="phone/icon.png"><link rel="apple-touch-icon" href="phone/icon.png">
 <!-- Change every "?v=" below, and those in phone/index.html, whenever a file changes. Browsers keep files for about ten minutes, and new and old ones do not work together. -->
-<link rel="stylesheet" href="css/app.css?v=real1">
-<link rel="stylesheet" href="css/pocket.css?v=real1">
-<link rel="stylesheet" href="css/race.css?v=real1">
+<link rel="stylesheet" href="css/app.css?v=real2">
+<link rel="stylesheet" href="css/pocket.css?v=real2">
+<link rel="stylesheet" href="css/race.css?v=real2">
 </head>
 <body data-tab="world">
 <header id="top">
@@ -76,13 +76,13 @@
 <div><h3>Flying</h3><dl><dt>T</dt><dd>Take off</dd><dt>W A S D</dt><dd>Move</dd><dt>Q, E</dt><dd>Turn</dd><dt>Space, Shift</dt><dd>Up, down</dd><dt>Z, C</dt><dd>Flip, roll. Hold S or A for the other way</dd><dt>L, H</dt><dd>Land, return home</dd><dt>V</dt><dd>Change view</dd><dt>N</dt><dd>Show or hide the map</dd><dt>M</dt><dd>Change flight mode</dd><dt>K</dt><dd>Stop motors</dd><dt>U</dt><dd>Sound on or off</dd><dt>P</dt><dd>Pause</dd><dt>Backspace</dt><dd>Reset the flight</dd></dl></div></div>
 <p>A USB gamepad or an FPV radio in joystick mode also works, where the browser allows it. To use your phone, click Phone at the top. To race with friends, click Room.</p><form method="dialog"><button class="go">Close</button></form></dialog>
 <dialog id="phonebox" aria-labelledby="phoneh"><h2 id="phoneh">Use your phone as the controller</h2><div id="phonebody"></div><form method="dialog"><button class="go">Close</button></form></dialog>
-<script src="js/parts.js?v=real1"></script><script src="js/world.js?v=real1"></script><script src="js/places.js?v=real1"></script><script src="js/flight.js?v=real1"></script><script src="js/real.js?v=real1"></script><script src="js/scene.js?v=real1"></script><script src="js/model.js?v=real1"></script><script src="lib/qrcode.js?v=real1"></script><script src="lib/peerjs.min.js?v=real1"></script><script src="js/link.js?v=real1"></script><script src="js/phone.js?v=real1"></script><script src="js/touch-sticks.js?v=real1"></script><script src="js/pocket.js?v=real1"></script><script src="js/sound.js?v=real1"></script><script src="js/race.js?v=real1"></script><script src="js/room.js?v=real1"></script><script src="js/racing.js?v=real1"></script><script src="js/app.js?v=real1"></script>
-<script src="lib/engine.js?v=real1"></script>
+<script src="js/noise.js?v=real2"></script><script src="js/parts.js?v=real2"></script><script src="js/world.js?v=real2"></script><script src="js/places.js?v=real2"></script><script src="js/flight.js?v=real2"></script><script src="js/real.js?v=real2"></script><script src="js/ready.js?v=real2"></script><script src="js/scene.js?v=real2"></script><script src="js/model.js?v=real2"></script><script src="lib/qrcode.js?v=real2"></script><script src="lib/peerjs.min.js?v=real2"></script><script src="js/link.js?v=real2"></script><script src="js/phone.js?v=real2"></script><script src="js/touch-sticks.js?v=real2"></script><script src="js/pocket.js?v=real2"></script><script src="js/sound.js?v=real2"></script><script src="js/race.js?v=real2"></script><script src="js/room.js?v=real2"></script><script src="js/racing.js?v=real2"></script><script src="js/app.js?v=real2"></script>
+<script src="lib/engine.js?v=real2"></script>
 <script>
 (async () => {
   const say = t => { const b = document.getElementById('boot'); if (b) b.textContent = t; };
   try {
-    const { OrbitControls, TransformControls, RAPIER } = window.FPV_ENGINE; App.start({ OrbitControls, TransformControls }); await RAPIER.init(); App.physicsReady(RAPIER);
+    const { OrbitControls, TransformControls, RAPIER } = window.FPV_ENGINE; const physics = RAPIER.init(); physics.catch(() => {}); App.start({ OrbitControls, TransformControls }); await physics; await App.physicsReady(RAPIER);
   } catch (e) { console.error(e); if (window.Pocket) document.getElementById('pk').hidden = true; say('The 3D view could not start: ' + e.message + '. Check that this browser is up to date and has WebGL turned on.'); }
 })();
 </script>

@@ -117,7 +117,7 @@ function buildMarks() {
     if (c.r) { const o = new T.Mesh(new T.TorusGeometry(c.r + 0.16, t, 8, 40), line), q = new T.Mesh(new T.CircleGeometry(c.r, 32), pane); o.rotation.y = q.rotation.y = Math.PI / 2; G.add(o, q); }
     else { const w = c.w + (c.air ? 0.1 : 0.32), h = c.h + (c.air ? 0.1 : 0.3), bar = (y, z, sy, sz) => { const m = new T.Mesh(new T.BoxGeometry(t, sy, sz), line); m.position.set(0, y, z); G.add(m); }; bar(-w, 0, t, 2 * h); bar(w, 0, t, 2 * h); bar(0, h, 2 * w + t, t); if (c.p[2] - c.h > 0.3) bar(0, -h, 2 * w + t, t); const q = new T.Mesh(new T.PlaneGeometry(2 * c.w, 2 * c.h), pane); q.rotation.y = Math.PI / 2; G.add(q); }
     const b = new T.Mesh(new T.CylinderGeometry(0.22, 0.22, 60, 10, 1, true), beam), top = c.r || c.h; b.rotation.x = Math.PI / 2; b.position.z = top + 31; G.add(b);
-    if (c.finish) for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(2 * c.w, 1.3), new T.MeshBasicMaterial({ map: checks(), toneMapped: false })); m.rotation.set(Math.PI / 2, s * Math.PI / 2, 0, 'YXZ'); m.position.set(s * 0.12, 0, c.h + 0.9); G.add(m); }
+    if (c.finish) for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(2 * c.w, 1.3), flag()); m.rotation.set(Math.PI / 2, s * Math.PI / 2, 0, 'YXZ'); m.position.set(s * 0.12, 0, c.h + 0.9); G.add(m); }
     S.add(G); return { G, line, pane, beam, b, air: !!c.air };
   }); light();
 }
@@ -139,11 +139,14 @@ function tag(text, c) {
   const T = g.THREE, e = document.createElement('canvas'), x = e.getContext('2d'), F = '600 34px Barlow, sans-serif'; x.font = F; const w = Math.ceil(x.measureText(text).width) + 44; e.width = w; e.height = 52; x.font = F; x.beginPath(); if (x.roundRect) x.roundRect(0, 0, w, 52, 12); else x.rect(0, 0, w, 52); x.clip(); x.fillStyle = '#15171ad0'; x.fillRect(0, 0, w, 52); x.fillStyle = c; x.fillRect(0, 0, 14, 52); x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(text, 28, 28);
   const m = new T.CanvasTexture(e); m.colorSpace = T.SRGBColorSpace; const s = new T.Sprite(new T.SpriteMaterial({ map: m, sizeAttenuation: false, depthTest: false, transparent: true, fog: false, toneMapped: false })); s.scale.set(0.036 * w / 52, 0.036, 1); s.center.set(0.5, -0.55); s.renderOrder = 20; return s;
 }
+const shell = () => { const T = g.THREE; return g.Real.dress(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.15, side: T.DoubleSide }), { kind: 'grain', size: 0.009, bump: 0.12, rough: 0.3, tint: 0.05, rim: 0.3 }); }, spin = c => { const T = g.THREE; return new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.4, side: T.DoubleSide, depthWrite: false }); }, flag = () => new g.THREE.MeshBasicMaterial({ map: checks(), toneMapped: false });
+/* One hidden thing of each kind that a race shows, so that all of them are ready before the first start. */
+function samples() { const T = g.THREE, G = new T.Group(), plain = new T.PlaneGeometry(0.1, 0.1), solid = plain.clone(); solid.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(12), 3)); solid.deleteAttribute('uv'); const body = new T.Mesh(solid, shell()); body.receiveShadow = false; G.add(body, new T.Mesh(solid, spin('#fff')), new T.Mesh(plain, glow('#fff', 0.3)), new T.Mesh(plain, flag()), tag('Name', '#fff')); G.children.forEach(m => { m.visible = false; }); return G; }
 class Ghost {
   constructor(p, kind, spot) {
     const T = g.THREE, d = P.FLEET[kind].make(); d.color = color(p.i); const whole = g.Model.drone(d), props = whole.userData.props; whole.updateMatrixWorld(true); this.key = p.i + p.n + kind; this.G = new T.Group(); const discs = new T.Group(), blades = new T.Group();
     props.forEach(q => { const w = q.userData, a = new T.Mesh(w.disc.geometry, w.disc.material), b = w.blades.clone(true); a.applyMatrix4(w.disc.matrixWorld); b.applyMatrix4(q.matrixWorld); discs.add(a); blades.add(b); q.visible = false; q.traverse(m => { m.visible = false; }); });
-    this.body = new T.Mesh(melt(whole), g.Real.dress(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.15, side: T.DoubleSide }), { kind: 'grain', size: 0.009, bump: 0.12, rough: 0.3, tint: 0.05, rim: 0.3 })); this.body.castShadow = true; this.body.layers.enable(5); const bl = new T.Mesh(melt(blades), this.body.material), ds = new T.Mesh(melt(discs), new T.MeshBasicMaterial({ color: color(p.i), transparent: true, opacity: 0.4, side: T.DoubleSide, depthWrite: false })); this.blades = bl; this.discs = ds; ds.visible = false; this.tag = tag(p.n, color(p.i)); this.G.add(this.body, bl, ds, this.tag); this.G.position.set(spot.p[0], spot.p[1], 0.1); this.G.rotation.z = spot.a * RAD; theStage().add(this.G); this.buf = []; this.heard = 0; this.q = [new T.Quaternion(), new T.Quaternion()];
+    this.body = new T.Mesh(melt(whole), shell()); this.body.castShadow = true; this.body.layers.enable(5); const bl = new T.Mesh(melt(blades), this.body.material), ds = new T.Mesh(melt(discs), spin(color(p.i))); this.blades = bl; this.discs = ds; ds.visible = false; this.tag = tag(p.n, color(p.i)); this.G.add(this.body, bl, ds, this.tag); this.G.position.set(spot.p[0], spot.p[1], 0.1); this.G.rotation.z = spot.a * RAD; theStage().add(this.G); this.buf = []; this.heard = 0; this.q = [new T.Quaternion(), new T.Quaternion()];
   }
   hear(o) { const l = this.buf[this.buf.length - 1]; if (l && o.t <= l.t) return; this.buf.push(o); if (this.buf.length > 40) this.buf.shift(); this.heard = now(); }
   /* Drawn a moment in the past, so that there is nearly always a next report to glide to. */
@@ -192,7 +195,7 @@ function tick() {
   const r = R.room; if (r && r.st === 'race' && !run && api.ready() && R.time() != null && r.rs.some(q => q.i === r.me)) begin(); if (run) hud(); if (R.role && now() - timer > 300) { timer = now(); paint(); }
 }
 g.Racing = {
-  step, draw, again, menu, get open() { return open; }, get in() { return !!R.role && !!R.room; }, get run() { return run; }, get ghosts() { return ghosts; }, get marks() { return marks; },
+  samples, step, draw, again, menu, get open() { return open; }, get in() { return !!R.role && !!R.room; }, get run() { return run; }, get ghosts() { return ghosts; }, get marks() { return marks; },
   watch: () => ghosts.size > 0,
   dots(f) { const r = R.room; if (!run || !r) return; if (!run.ft) f(Race.gate(run.c, run.n).p, 4.5, '#ff8a2a'); ghosts.forEach((x, i) => { const p = x.G.position; f([p.x, p.y], 3, color(i)); }); },
   start(a) {
