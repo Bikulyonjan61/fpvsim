@@ -14,6 +14,8 @@ Fly FPV drones in your browser. Nothing to install.
 
 **With your phone as the controller.** On the computer, click **Phone** and point the phone's camera at the code. The phone becomes a controller with two joysticks and buttons. It works over Wi-Fi or mobile data. Keep the simulator open and in view on the computer.
 
+**If it runs slowly.** While flying, open **Picture** in the panel on the left, or in the menu on a phone, and choose Light or Fastest. On Automatic the simulator does this by itself.
+
 **On the phone alone.** Open the website on the phone, choose a world and a drone, and tap **Fly**. Two joysticks appear over the picture.
 
 ## Race with friends
@@ -37,7 +39,9 @@ There is no build step. Race rooms and the phone controller need the published h
 
 Phones, computers and race rooms find each other through the free public [PeerJS](https://peerjs.com) server, then connect directly to each other. The phone's code holds a random address and key made in your browser. A room's code is its address, so only share it with people you want in the room. Nothing is contacted until someone clicks **Phone**, or makes or joins a room. In a room, everyone sees the name you typed. As in any direct link, your browser and the browser of the person who made the room can see each other's internet address.
 
-Some school, office and mobile networks block direct links. If a phone or a friend cannot connect, try the same Wi-Fi or another network. To use your own PeerJS server, change `SERVER` at the top of `js/link.js`.
+Some school, office and mobile networks block direct links. If a phone or a friend cannot connect, try the same Wi-Fi or another network. To use your own PeerJS server, change `SERVER` at the top of `js/link.js`. To make links work on those networks too, put the details of a relay (a TURN server) in `RELAY` in the same file.
+
+When you change a file, also change every `?v=` in `index.html` and `phone/index.html`, so that visitors do not get old and new files mixed.
 
 Your worlds and drones are saved only in your own browser.
 

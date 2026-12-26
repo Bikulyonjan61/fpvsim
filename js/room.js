@@ -44,6 +44,7 @@ function tend() {
   if (!peer || peer.destroyed) { if (t >= retryAt) { later(); make(); } }
   else if (peer.disconnected) { if (t >= retryAt) { later(); peerAt = t; try { peer.reconnect(); } catch (e) { peer.destroy(); } } }
   else if (!peer.open && t - peerAt > 15000) { trouble('offline'); if (opened) peer.disconnect(); else if (peer) peer.destroy(); }
+  if (role && !room) { joinAt = joinAt || t; if (t - joinAt > 45000) return quit(role === 'host' ? 'offline' : 'blocked'); }
   if (role === 'guest') link(t);
 }
 /* Before the room is open for this player, a second failure ends the attempt. Later it only means trying again. */
@@ -64,7 +65,7 @@ const claim = async n => { if (release) release(); release = null; const r = awa
 /* ---------- guest ---------- */
 function link(t) {
   if (conn) { if (conn.open ? t - seen > QUIET : t - dialAt > 14000) { const was = conn.open; hang(); if (!was) trouble('blocked'); } return; }
-  if (lostAt && t - lostAt > AWAY) return quit('gone'); if (!room) { joinAt = joinAt || t; if (t - joinAt > 45000) return quit('blocked'); } if (!peer || !peer.open || t < dialAt + 2500 && dialAt) return;
+  if (lostAt && t - lostAt > AWAY) return quit('gone'); if (!peer || !peer.open || t < dialAt + 2500 && dialAt) return;
   const c = conn = peer.connect(ID + my.code.toLowerCase(), CHANNEL); dialAt = t; if (!c) return;
   c.on('open', () => { if (c !== conn) return; seen = now(); asks = []; off = null; askAt = 0; L.send(c, { t: 'hi', v: V, k: my.key, n: my.name }); });
   c.on('data', d => { if (c !== conn) return; const m = L.read(d); if (m) hear(m); }); const end = () => { if (c === conn) hang(); }; c.on('close', end); c.on('error', end);

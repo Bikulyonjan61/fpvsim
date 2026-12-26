@@ -71,7 +71,7 @@ function colliders(R, o) {
 
 /* ---------- looks ---------- */
 const mats = new Map();
-function mat(color, o) { const k = color + JSON.stringify(o || 0); if (!mats.has(k)) mats.set(k, new g.THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.85, metalness: 0 }, o))); return mats.get(k); }
+function mat(color, o) { const k = color + JSON.stringify(o || 0); if (!mats.has(k)) { const { look, ...q } = o || {}; mats.set(k, g.Real.dress(new g.THREE[q.clearcoat ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](Object.assign({ color, roughness: 0.85, metalness: 0 }, q)), Object.assign(q.metalness > 0.25 ? { kind: 'metal', size: 0.5, bump: 0.1, rough: 0.4, tint: 0.06, rim: 0.2 } : { kind: 'stone', size: 0.7, bump: 0.25, rough: 0.3, tint: 0.14, rim: 0.12 }, look))); } return mats.get(k); }
 const geos = new Map(); function geo(k, f) { if (!geos.has(k)) geos.set(k, f()); return geos.get(k); }
 const G = {
   box: (x, y, z) => geo(`b${x},${y},${z}`, () => new g.THREE.BoxGeometry(x, y, z)),
@@ -85,7 +85,7 @@ function limb(r, l, m, pos) { const j = new g.THREE.Group(); j.position.set(...p
 
 const LOOK = {
   person(p) {
-    const s = mat(p.shirt), t = mat(p.pants), k = mat(p.skin), h = mat(p.hair), shoe = mat('#26211d');
+    const cl = { kind: 'cloth', size: 0.12, bump: 0.35, rough: 0.2, tint: 0.2, rim: 0.2 }, s = mat(p.shirt, { look: cl }), t = mat(p.pants, { look: cl }), k = mat(p.skin, { roughness: 0.55, look: { kind: 'grain', size: 0.06, bump: 0.1, tint: 0.04, sss: 0.7, thick: 0.12, rim: 0.2 } }), h = mat(p.hair, { roughness: 0.6, look: { kind: 'bark', size: 0.12, bump: 0.5, rim: 0.2 } }), shoe = mat('#26211d');
     const leg = y => { const j = limb(0.085, 0.46, t, [0, y, 0.90]), n = limb(0.07, 0.46, t, [0, 0, -0.43]); n.add(mesh(G.box(0.25, 0.10, 0.08), shoe, [0.05, 0, -0.44])); j.add(n); j.userData.knee = n; return j; };
     const arm = y => { const j = limb(0.055, 0.32, s, [0, y, 1.42]), e = limb(0.045, 0.30, k, [0, 0, -0.29]); e.add(mesh(G.ball(0.05), k, [0, 0, -0.31])); j.add(e); j.userData.elbow = e; return j; };
     const lL = leg(0.1), lR = leg(-0.1), aL = arm(0.24), aR = arm(-0.24), torso = mesh(G.cap(0.155, 0.28), s, [0, 0, 1.19]); torso.scale.set(0.82, 1.2, 1);
@@ -94,18 +94,18 @@ const LOOK = {
     const body = group(lL, lR, aL, aR, torso, hips, mesh(G.cyl(0.05, 0.055, 0.12), k, [0, 0, 1.49]), head, hair), r = group(body); r.userData.rig = { body, lL, lR, aL, aR }; personPose(r, p.pose, 0, false); return r;
   },
   dog(p) {
-    const c = mat(p.coat), leg = (x, y) => limb(0.035, 0.32, c, [x, y, 0.33]), L = [leg(0.24, 0.08), leg(0.24, -0.08), leg(-0.24, 0.08), leg(-0.24, -0.08)];
+    const c = mat(p.coat, { look: { kind: 'bark', size: 0.16, bump: 0.45, rim: 0.3 } }), leg = (x, y) => limb(0.035, 0.32, c, [x, y, 0.33]), L = [leg(0.24, 0.08), leg(0.24, -0.08), leg(-0.24, 0.08), leg(-0.24, -0.08)];
     const b = mesh(G.cap(0.13, 0.38), c, [0, 0, 0.42], [0, Math.PI / 2, 0]), h = mesh(G.ball(0.10), c, [0.40, 0, 0.60]), n = mesh(G.box(0.13, 0.08, 0.07), c, [0.50, 0, 0.57]), ne = mesh(G.cap(0.07, 0.14), c, [0.32, 0, 0.51], [0, 0.7, 0]);
     const tail = mesh(G.cap(0.025, 0.22), c, [-0.40, 0, 0.52], [0, -0.8, 0]), e = [0.055, -0.055].map(y => mesh(G.box(0.03, 0.05, 0.09), mat('#3a2a1c'), [0.38, y * 1.3, 0.70])); const r = group(L, b, h, n, ne, tail, e, mesh(G.ball(0.022), mat('#141414'), [0.57, 0, 0.59])); r.userData.legs = L; return r;
   },
   car(p) {
-    const c = mat(p.color, { roughness: 0.35, metalness: 0.3 }), gl = mat('#1b262e', { roughness: 0.15, metalness: 0.4 }), w = mat('#18191b'), rim = mat('#b4b8bb', { metalness: 0.6, roughness: 0.4 });
+    const c = mat(p.color, { roughness: 0.45, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.06, look: { kind: 'grain', size: 0.4, bump: 0.02, rough: 0.2, tint: 0.03, rim: 0.2 } }), gl = mat('#1b262e', { roughness: 0.06, metalness: 0.2, look: { bump: 0, rough: 0, rim: 0.3 } }), w = mat('#18191b'), rim = mat('#b4b8bb', { metalness: 0.6, roughness: 0.4 });
     const wheels = [[1.3, 0.78], [1.3, -0.78], [-1.3, 0.78], [-1.3, -0.78]].map(([x, y]) => group(mesh(G.cyl(0.33, 0.33, 0.2, 18), w, [x, y, 0.33], [Math.PI / 2, 0, 0]), mesh(G.cyl(0.18, 0.18, 0.215, 10), rim, [x, y, 0.33], [Math.PI / 2, 0, 0])));
     const cab = mesh(geo('cab', () => { const q = new g.THREE.BoxGeometry(2.3, 1.55, 0.6), a = q.attributes.position; for (let i = 0; i < a.count; i++) if (a.getZ(i) > 0) { a.setX(i, a.getX(i) * 0.68); a.setY(i, a.getY(i) * 0.86); } q.computeVertexNormals(); return q; }), gl, [-0.25, 0, 1.19]);
     return group(mesh(G.box(4.2, 1.75, 0.42), c, [0, 0, 0.62]), mesh(G.box(3.9, 1.65, 0.16), c, [-0.05, 0, 0.88]), cab, mesh(G.box(1.5, 1.32, 0.05), c, [-0.25, 0, 1.50]), wheels, [0.6, -0.6].map(y => mesh(G.box(0.04, 0.32, 0.13), mat('#fff6d8', { emissive: '#fff1c4', emissiveIntensity: 0.6 }), [2.1, y, 0.70])), [0.6, -0.6].map(y => mesh(G.box(0.04, 0.32, 0.12), mat('#7c1512', { emissive: '#a01b15', emissiveIntensity: 0.5 }), [-2.1, y, 0.72])));
   },
   tree(p) {
-    const l = mat(p.leaf, { flatShading: true }), t = mat('#5e4632');
+    const l = mat(p.leaf, { look: { kind: 'leaf', size: 1.6, bump: 0.9, tint: 0.7, sss: 0.8, thick: 1.6, rim: 0.1 } }), t = mat('#5e4632');
     if (p.kind === 'pine') return group(mesh(G.cyl(0.10, 0.18, 1.6, 8), t, [0, 0, 0.8]), [[1.35, 2.0, 2.1], [1.05, 1.8, 3.2], [0.7, 1.7, 4.4]].map(([r, h, z]) => mesh(G.cyl(0.02, r, h, 9), l, [0, 0, z])));
     return group(mesh(G.cyl(0.13, 0.20, 2.6, 8), t, [0, 0, 1.3]), [[1.5, 0, 0, 3.5], [1.0, 0.8, 0.5, 2.9], [1.0, -0.7, -0.5, 3.0], [0.9, 0.1, -0.7, 4.2]].map(([r, x, y, z], i) => { const m = mesh(G.ball(r, 2), l, [x, y, z]); m.rotation.set(i, i * 2, 0); return m; }));
   },
@@ -123,7 +123,7 @@ const LOOK = {
   pole(p) { const m = mat('#4d5256', { metalness: 0.5, roughness: 0.5 }), r = group(mesh(G.cyl(0.05, 0.08, 5, 10), m, [0, 0, 2.5]), mesh(G.box(1.1, 0.07, 0.07), m, [0.5, 0, 4.95]), mesh(G.box(0.45, 0.2, 0.08), p.on ? mat('#fff0c8', { emissive: '#ffdf9a', emissiveIntensity: 1.6 }) : mat('#999'), [0.95, 0, 4.88])); if (p.on) { const l = new g.THREE.SpotLight('#ffdca0', 0, 16, 1.05, 0.6, 1.4); l.position.set(0.95, 0, 4.8); l.target.position.set(0.95, 0, 0); r.add(l, l.target); r.userData.lamp = l; } return r; },
   gate: p => { const m = mat(p.color), w = mat('#f4f1ea'); return group([-1, 1].map(s => [mesh(G.box(0.12, 0.2, 2.0), m, [0, s * 0.95, 1.0]), mesh(G.box(0.125, 0.205, 0.35), w, [0, s * 0.95, 0.9])]), mesh(G.box(0.12, 2.1, 0.2), m, [0, 0, 2.1]), mesh(G.box(0.125, 0.5, 0.205), w, [0, 0, 2.1]), [-1, 1].map(s => mesh(G.box(0.6, 0.3, 0.06), mat('#333'), [0, s * 0.95, 0.03]))); },
   ramp: p => group(mesh(geo('wedge', () => { const s = new g.THREE.Shape([[-1.5, 0], [1.5, 0], [1.5, 1.2]].map(a => new g.THREE.Vector2(...a))); return new g.THREE.ExtrudeGeometry(s, { depth: 2, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, 1, 0); }), mat(p.color))),
-  crate: p => { const d = mat('#6d4d2b'); return group(mesh(G.box(0.56, 0.56, 0.56), mat(p.color), [0, 0, 0.3]), [-1, 1].flatMap(a => [-1, 1].flatMap(b => [mesh(G.box(0.07, 0.07, 0.6), d, [a * 0.265, b * 0.265, 0.3]), mesh(G.box(0.6, 0.07, 0.07), d, [0, a * 0.265, 0.3 + b * 0.265]), mesh(G.box(0.07, 0.6, 0.07), d, [a * 0.265, 0, 0.3 + b * 0.265])]))); },
+  crate: p => { const wd = { kind: 'bark', size: 0.5, bump: 0.3, tint: 0.3 }, d = mat('#6d4d2b', { look: wd }); return group(mesh(G.box(0.56, 0.56, 0.56), mat(p.color, { look: wd }), [0, 0, 0.3]), [-1, 1].flatMap(a => [-1, 1].flatMap(b => [mesh(G.box(0.07, 0.07, 0.6), d, [a * 0.265, b * 0.265, 0.3]), mesh(G.box(0.6, 0.07, 0.07), d, [0, a * 0.265, 0.3 + b * 0.265]), mesh(G.box(0.07, 0.6, 0.07), d, [a * 0.265, 0, 0.3 + b * 0.265])]))); },
   barrel: p => { const m = mat(p.color, { metalness: 0.3, roughness: 0.5 }); return group(mesh(G.cyl(0.28, 0.28, 0.88, 20), m, [0, 0, 0.44]), [0.03, 0.3, 0.58, 0.85].map(z => mesh(G.cyl(0.295, 0.295, 0.04, 20), m, [0, 0, z]))); },
   ball: p => group(mesh(G.ball(0.11), mat(p.color), [0, 0, 0.11]), mesh(G.cyl(0.111, 0.111, 0.02, 16), mat('#26282c'), [0, 0, 0.11])),
   carton: p => group(mesh(G.box(0.3, 0.22, 0.2), mat(p.color), [0, 0, 0.1]), mesh(G.box(0.302, 0.05, 0.202), mat('#e4d3b0'), [0, 0, 0.1])),

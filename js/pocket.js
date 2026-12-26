@@ -27,7 +27,7 @@ function paint() {
   if (!on || !api) return; st = api.state(); const f = st.fly; $('pkhome').hidden = f; $('pkair').hidden = !f; body.classList.toggle('air', f); S.stayOn(f && st.armed && !st.paused || racing()); if (racing()) guardBack();
   if (!f) { fill('pkw', g.Places.PLACES, st.worldKey); fill('pkd', g.Parts.FLEET, st.droneKey); const b = $('pkfly'); b.disabled = !st.ready; put('pkfly', st.ready ? 'Fly' : 'Loading'); $('pktip').hidden = !S.IOS || S.isFull(); return; }
   guardBack(); put('pkstate', st.state); put('pkalt', st.alt + ' m'); put('pkspd', st.spd + ' m/s'); put('pkbat', st.bat + '%'); $('pkbat').style.color = st.bat < 20 ? 'var(--bad)' : '';
-  put('pkgo', GO[st.go]); put('pkview', st.view); put('pkmode', 'Mode: ' + st.mode); put('pkspeed', 'Sticks: ' + speed); put('pkpause', st.paused ? 'Resume' : 'Pause'); put('pksound', st.sound ? 'Sound on' : 'Sound off'); $('pkmap').hidden = !st.big; put('pkmap', st.map ? 'Hide map' : 'Show map'); $('pkfull').hidden = !S.canFull || S.isFull();
+  put('pkgo', GO[st.go]); put('pkview', st.view); put('pkmode', 'Mode: ' + st.mode); put('pkspeed', 'Sticks: ' + speed); put('pkpict', 'Picture: ' + api.picture); put('pkpause', st.paused ? 'Resume' : 'Pause'); put('pksound', st.sound ? 'Sound on' : 'Sound off'); $('pkmap').hidden = !st.big; put('pkmap', st.map ? 'Hide map' : 'Show map'); $('pkfull').hidden = !S.canFull || S.isFull();
   for (const b of ['pkflip', 'pkroll', 'pkback', 'pkkill']) $(b).classList.toggle('dead', !st.armed); $('pkpause').classList.toggle('lit', st.paused); const r = racing(); $('pkpause').hidden = $('pkback').hidden = r; $('pkranks').hidden = !r; put('pkreset', r ? 'Restart at last gate' : 'Start again');
 }
 function wire() {

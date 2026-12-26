@@ -1,6 +1,6 @@
 /* The editor: panels, 3D view and flying. */
 (function (g) {
-const P = g.Parts, W = g.World, F = g.Flight, S = g.Stage, L = g.Places, $ = s => document.querySelector(s), rad = W.rad, KEY = 'fpvweb.v1';
+const P = g.Parts, W = g.World, F = g.Flight, S = g.Stage, L = g.Places, M = g.Model, Q3 = g.Real, $ = s => document.querySelector(s), rad = W.rad, KEY = 'fpvweb.v1';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o)), fix = (v, n) => Number(v).toFixed(n), pct = v => Math.round(v * 100) + '%';
 let T, OC, TC, R = null;
@@ -29,58 +29,86 @@ const build = () => P.analyse(proj.drone, proj.env);
 let told = { n: 0, text: '', bad: false }; function toast(t, c, ms) { told = { n: told.n + 1, text: t, bad: c === 'bad' }; const p = document.createElement('p'); p.textContent = t; if (c) p.className = c; $('#toasts').append(p); while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove(); setTimeout(() => p.remove(), ms || 3200); }
 
 /* ---------- 3D view ---------- */
+let deck, benchSun, mirror, pic, suns, turf = null, floors = {}, stamps = 0; const RIM = { bench: null, air: null };
 let ren, world, bench, camW, camD, orbW, orbD, gizW, gizD, sky, floor, gridW, meshes = new Map(), droneW, droneD, sigD = '', outline, scen = null, tool = 'translate', dirty = true, textures = {};
-const HOMEVIEW = [[-7.5, -6.5, 4.6], [2.5, -0.5, 0.6]];
+let studio = null; const HOMEVIEW = [[-7.5, -6.5, 4.6], [2.5, -0.5, 0.6]];
 const lite = !!(g.Pocket && g.Pocket.touch), dots = () => Math.min(lite ? 1.5 : 2, devicePixelRatio || 1); // phones draw fewer dots and coarser shadows
 function init3D() {
-  S.init(); ren = new T.WebGLRenderer({ canvas: $('#gl'), antialias: true, powerPreference: 'high-performance' }); ren.setPixelRatio(dots()); ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.0; ren.autoClear = true;
-  world = new T.Scene(); sky = new S.Sky(world, lite ? 1024 : 2048); floor = new T.Mesh(S.groundSheet(), new T.MeshStandardMaterial({ roughness: 1 })); floor.receiveShadow = true; world.add(floor);
-  gridW = new T.GridHelper(80, 80, '#ffffff', '#ffffff'); gridW.rotation.x = Math.PI / 2; gridW.position.z = 0.012; gridW.material.transparent = true; gridW.material.opacity = 0.13; gridW.material.depthWrite = false; gridW.layers.set(1); world.add(gridW);
-  camW = new T.PerspectiveCamera(50, 1, 0.05, 4000); camW.position.set(...HOMEVIEW[0]); camW.layers.enable(1);
-  bench = new T.Scene(); bench.background = new T.Color('#4d565d'); const k = new T.DirectionalLight('#fff4e4', 2.6); k.position.set(0.8, -0.7, 1.6); k.castShadow = true; k.shadow.mapSize.set(lite ? 1024 : 2048, lite ? 1024 : 2048); const kc = k.shadow.camera; kc.left = kc.bottom = -0.6; kc.right = kc.top = 0.6; kc.near = 0.1; kc.far = 4; k.shadow.bias = -0.0004; k.shadow.normalBias = 0.001; const k2 = new T.DirectionalLight('#a9c8ea', 1.2); k2.position.set(-1, 1, 0.5); bench.add(k, k2, new T.HemisphereLight('#dfe8f0', '#6b6258', 1.3));
-  const bf = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshStandardMaterial({ color: '#59636b', roughness: 1 })); bf.position.z = -0.1; bf.receiveShadow = true; bf.name = 'floor'; const bg = new T.GridHelper(4, 40, '#ffffff', '#ffffff'); bg.rotation.x = Math.PI / 2; bg.position.z = -0.0995; bg.material.transparent = true; bg.material.opacity = 0.14; bench.fog = new T.Fog('#4d565d', 1.6, 6); bench.add(bf, bg); bench.userData = { bf, bg };
+  S.init(); ren = new T.WebGLRenderer({ canvas: $('#gl'), antialias: false, powerPreference: 'high-performance' }); ren.setPixelRatio(dots()); ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.05;
+  world = new T.Scene(); sky = new S.Sky(world); suns = new Q3.SunMaps(ren, lite ? 2048 : 4096, lite ? 1536 : 3072); mirror = new Q3.Mirror(); pic = new Q3.Picture(ren); setPicture(); floor = new T.Mesh(S.groundSheet(), new T.MeshStandardMaterial()); floor.receiveShadow = true; world.add(floor);
+  gridW = new T.Mesh(new T.PlaneGeometry(80, 80), new T.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 at; varying float far; void main() { at = position.xy; vec4 v = modelViewMatrix * vec4(position, 1.0); far = -v.z; gl_Position = projectionMatrix * v; }', fragmentShader: 'varying vec2 at; varying float far; void main() { vec2 w = fwidth(at), d = abs(fract(at - 0.5) - 0.5) / max(w, vec2(1e-5)), l = (1.0 - min(d, 1.0)) * (1.0 - smoothstep(0.12, 0.45, w)); gl_FragColor = vec4(vec3(0.9), max(l.x, l.y) * 0.16 * (1.0 - smoothstep(20.0, 60.0, far))); }' })); gridW.position.z = 0.012; /* one metre squares that fade before they would shimmer */ gridW.layers.set(1); world.add(gridW);
+  camW = new T.PerspectiveCamera(50, 1, 0.1, 4000); camW.position.set(...HOMEVIEW[0]); camW.layers.enable(1);
+  /* The workshop: a repair mat on a bright table, under studio lamps. */
+  bench = new T.Scene(); { const c = new T.Color('#eceeee').multiplyScalar(1.1), d = new T.DataTexture(new Float32Array([c.r, c.g, c.b, 1]), 1, 1, T.RGBAFormat, T.FloatType); d.needsUpdate = true; bench.background = d; bench.fog = new T.Fog('#fff', 1.6, 5); bench.fog.color.copy(c); }
+  { const room = new T.Scene(), lamp = (x, y, z, w, h, i) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(i, i, i * 1.02), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); room.add(m); }; room.background = new T.Color('#8f989d'); lamp(0, 0, 5, 5, 2.4, 9); lamp(5, 2, 2.5, 1.6, 3, 5); lamp(-4, -4, 2, 2, 2, 3); const pm = new T.PMREMGenerator(ren); studio = () => { bench.environment = pm.fromScene(room, 0.03).texture; }; studio(); bench.environmentIntensity = 0.5; }
+  benchSun = new T.DirectionalLight('#fff3e2', 3.1); benchSun.position.set(0.62, 0.34, 1.02); benchSun.castShadow = true; benchSun.shadow.mapSize.set(lite ? 1024 : 2048, lite ? 1024 : 2048); benchSun.shadow.camera.near = 0.05; benchSun.shadow.camera.far = 2.8; benchSun.shadow.bias = -0.0004; benchSun.shadow.normalBias = 0.0006; deck = M.repairMat(); bench.add(benchSun, new T.HemisphereLight('#ffffff', '#9fb4c0', 0.12), deck);
   camD = new T.PerspectiveCamera(38, 1, 0.01, 30); camD.position.set(0.52, 0.46, 0.38);
   const mk = (cam, tgt, min, max) => { const o = new OC(cam, ren.domElement); o.target.set(...tgt); o.minDistance = min; o.maxDistance = max; o.maxPolarAngle = 1.55; o.addEventListener('change', () => { dirty = true; }); o.update(); return o; }; orbW = mk(camW, HOMEVIEW[1], 0.4, 200); orbD = mk(camD, [0, 0, 0], 0.12, 4); orbD.maxPolarAngle = 3; orbD.enabled = false;
   const gz = (cam, scene, orb) => { const c = new TC(cam, ren.domElement), h = c.getHelper(); c.setSize(0.85); scene.add(h); c.addEventListener('dragging-changed', e => { orb.enabled = !e.value && (scene === world ? tab === 'world' : tab === 'drone') && !fly; if (!e.value) { pullGizmo(); commit(); panels(); } }); c.addEventListener('objectChange', () => { pullGizmo(); dirty = true; }); c.addEventListener('change', () => { dirty = true; }); return c; }; gizW = gz(camW, world, orbW); gizD = gz(camD, bench, orbD); gizD.setTranslationSnap(0.001); gizD.setRotationSnap(rad(1)); gizD.setSpace('world'); gizW.getRaycaster().layers.enableAll(); gizD.getRaycaster().layers.enableAll();
   outline = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1)), new T.LineBasicMaterial({ color: '#ff9a3d', depthTest: false, transparent: true })); outline.renderOrder = 5; outline.layers.enable(1); outline.visible = false;
   new ResizeObserver(resize).observe($('#view')); resize(); let dn = null; const c = ren.domElement; c.addEventListener('pointerdown', e => { dn = [e.clientX, e.clientY]; c.focus({ preventScroll: true }); }); c.addEventListener('pointerup', e => { if (dn && Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) < 5 && e.button === 0) pickAt(e); dn = null; });
-  requestAnimationFrame(loop);
+  c.addEventListener('webglcontextrestored', () => { suns.at = null; air = ''; studio(); applyEnv(); }); requestAnimationFrame(loop);
 }
-/* If the computer cannot keep up, the 3D view is drawn with fewer dots, so that movement stays smooth. */
-let sharp = 1, lastFps = 0, sharpDone = false; const slowly = { t: 0, n: 0 };
-function keepUp(dt) {
-  if (dt >= 0.1) { slowly.t = slowly.n = 0; return; } slowly.t += dt; slowly.n++; if (slowly.t < 2) return; const fps = slowly.n / slowly.t; slowly.t = slowly.n = 0; fly.fps = fps;
-  if (sharpDone || fly.t < 3) return;
-  if (lastFps && fps < lastFps * 1.08) { sharpDone = true; if (lite) { sharp /= 0.8; ren.setPixelRatio(dots() * sharp); resize(); } return; } // fewer dots did not help, so the graphics chip is not the limit
-  if (fps < 50 && dots() * sharp > 0.8) { lastFps = lite ? fps : 0; sharp *= 0.8; ren.setPixelRatio(dots() * sharp); resize(); } else lastFps = 0;
+/* Picture. Best: everything. Good: a little less sharp. Light: no mirrors, corner shading, grass blades or leaves. Fastest: for slow computers.
+   dots for each screen point, smoothing of edges, looks for corner shading, looks for soft shadows, and how far away fine detail is drawn. */
+const PICTURE = { auto: 'Automatic', 3: 'Best', 2: 'Good', 1: 'Light', 0: 'Fastest' }, LV = [{ dots: 0.75, aa: 0, ao: 0, sun: 8, far: 0.01 }, { dots: 1, aa: 4, ao: 0, sun: 8, far: 22 }, { dots: 1.25, aa: 4, ao: 8, sun: 10, far: 55 }, { dots: 1.75, aa: 4, ao: 16, sun: 16, far: 120 }];
+const quality = new URLSearchParams(location.search).get('quality'), slow = { n: -40, t: 0, first: 0, done: false }; let level = 2, picture = 'auto', auto = null;
+try { const k = JSON.parse(localStorage.getItem('fpvweb-picture')); if (k && Object.hasOwn(PICTURE, k.picture)) picture = k.picture; if (k && [0, 1, 2].includes(k.auto)) auto = Math.min(lite ? 1 : 2, k.auto + 1); } catch (e) { /* automatic */ } // each visit gives a better picture one more try
+const keepPicture = () => { try { localStorage.setItem('fpvweb-picture', JSON.stringify({ picture, auto })); } catch (e) { /* not kept */ } };
+function setPicture() { level = quality != null ? Math.max(0, Math.min(3, +quality || 0)) : picture !== 'auto' ? +picture : auto != null ? auto : lite ? 1 : 2; Object.assign(slow, { n: -40, t: 0, first: 0, done: false }); dirty = true; }
+function choosePicture(v) { picture = String(v); if (picture === 'auto') auto = null; setPicture(); keepPicture(); }
+/* On Automatic, a slow picture gets simpler one step at a time and stays there, also in later flights. If that does not help, the slowness has another cause and the good picture returns. */
+function pace(ms) { if (quality != null || picture !== 'auto' || slow.done || ms > 500) return; if (++slow.n <= 0) return; slow.t += ms; if (slow.n < 40) return; const avg = slow.t / slow.n; slow.n = -15; slow.t = 0; if (fly) fly.fps = 1000 / avg; if (avg < 21) return; if (!slow.first) slow.first = avg; if (level > 0) { auto = --level; keepPicture(); } else { slow.done = true; if (avg > slow.first * 0.85) { auto = level = lite ? 1 : 2; keepPicture(); } } }
+/* The workshop always gets a good picture, because it is drawn only when something changes. */
+function drawBench() {
+  if (!RIM.bench) RIM.bench = new T.Color('#dcecf6'); const low = quality === '0', v = ren.getDrawingBufferSize(new T.Vector2()), top = deck.position.z; camD.updateMatrixWorld(); deck.visible = camD.position.z > top + 0.002; ren.shadowMap.autoUpdate = true; Q3.uniforms().rFar.value = 99; Q3.light(benchSun, 0.16, RIM.bench, low ? 8 : 24, 0.05);
+  if (!low && deck.visible) { mirror.size(v.x / 2, v.y / 2); const day = bench.background; bench.background = new T.Color('#56626a'); try { mirror.render(ren, bench, camD, top, [deck, outline, gizD.getHelper(), droneD.userData.cg, droneD.userData.fr]); } finally { bench.background = day; } } else mirror.off(); pic.draw(bench, camD, [0.05, 0.004, 0.03, 2.6, low ? 6 : 16], 4, 1);
 }
-function resize() { const r = $('#view').getBoundingClientRect(); if (r.width < 2 || r.height < 2) return; ren.setSize(r.width, r.height, false); for (const c of [camW, camD]) { c.aspect = r.width / r.height; c.updateProjectionMatrix(); } dirty = true; }
-function applyEnv() { const e = proj.env; sky.set(e); textures[e.ground] = textures[e.ground] || S.groundTexture(e.ground, S.FLOOR / 10); if (scen) scen.light(sky, textures[e.ground]); floor.material.map = textures[e.ground]; floor.material.needsUpdate = true; meshes.forEach(m => { const l = m.g.userData.lamp; if (l) l.intensity = sky.day < 0.45 ? 70 : 0; }); dirty = true; }
+const cone = { f: null, m: null }; function seesWater(c) { const f = cone.f || (cone.f = new T.Frustum()), m = cone.m || (cone.m = new T.Matrix4()); f.setFromProjectionMatrix(m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); return scen.wet.some(w => { if (w.isInstancedMesh && !w.boundingSphere) w.computeBoundingSphere(); return w.visible && f.intersectsObject(w); }); }
+/* One picture of the world. eye: the spot around which shadows are drawn. p: the drone, agl its height above what is below it, v its speed. */
+function drawWorld(c, eye, p, agl, v, t) {
+  const q = LV[level], u = Q3.uniforms(), at = c.position; c.updateMatrixWorld(); if (scen) { scen.leafOn = level > 1; scen.look(at.x, at.y, at.z); } if (turf) { if (level > 1) turf.follow(at.x, at.y, at.z, t); else turf.mesh.visible = false; } u.rTime.value = t; sky.uni.tm.value = t; u.rFar.value = q.far;
+  world.userData.stamp = proj.place + stamps; suns.update(world, sky.dir, RIM.air, eye, p, agl, q.sun, v); const w = level > 1 && scen ? scen.waterNear(at.x, at.y, 70) : null, s = Math.min(1, q.dots / ren.getPixelRatio());
+  if (w && seesWater(c)) { const d = ren.getDrawingBufferSize(new T.Vector2()).multiplyScalar(s / 2), hide = [...scen.wet, gridW, outline, gizW.getHelper()]; if (turf) hide.push(turf.mesh); if (scen.leaves) hide.push(scen.leaves); if (fly && fly.dots) hide.push(fly.dots); mirror.size(d.x, d.y); mirror.render(ren, world, c, w.z, hide, w.k); } else mirror.off(); pic.draw(world, c, q.ao ? [0.1, 0.02, 1.1, 2.4, q.ao] : null, q.aa, s);
+}
+function drawEditor(now) { // the world or the workshop while nobody flies
+  placeOutline(); if (tab === 'drone') return drawBench(); const o = orbW.target, p = [o.x, o.y, o.z]; follow(p); drawWorld(camW, p, p, 2, null, now / 1000);
+}
+function resize() { const r = $('#view').getBoundingClientRect(); if (r.width < 2 || r.height < 2) return; ren.setPixelRatio(dots()); ren.setSize(r.width, r.height, false); for (const c of [camW, camD]) { c.aspect = r.width / r.height; c.updateProjectionMatrix(); } dirty = true; if (droneW && droneD && RIM.air) { if (fly) drawFlight(0); else { dirty = false; drawEditor(performance.now()); } } } // drawn at once: a canvas is empty after its size changes
+/* What the ground looks like close by: grass, slabs of concrete, or loose ground. */
+function floorLook(k, map) {
+  const soft = k === 'grass' || k === 'forest', m = floors[k] = floors[k] || Q3.dress(new T.MeshStandardMaterial({ roughness: soft ? 0.95 : k === 'snow' ? 0.8 : 0.9, color: soft ? S.TURF : { concrete: '#c4c1b9', snow: '#f2f4f6', sand: '#d8d2c6' }[k] || '#cdc7bb' }), soft ? { world: true, flat: true, kind: 'grass', size: 1.1, bump: 0.6, rough: 0.15, tint: 0.55, macro: 0.6, rim: 0 } : k === 'concrete' ? { world: true, flat: true, kind: 'stone', size: 1.6, bump: 0.18, rough: 0.25, tint: 0.16, macro: 0.18, rim: 0, after: S.SLABS + ' diffuseColor.rgb *= 1.0 - 0.45 * joint;' } : k === 'dirt' ? { world: true, flat: true, kind: 'stone', size: 1.2, bump: 0.55, rough: 0.2, tint: 0.4, macro: 0.4, rim: 0 } : { world: true, flat: true, kind: 'wave', size: k === 'sand' ? 1.3 : 2.4, bump: k === 'sand' ? 0.4 : 0.3, rough: 0.2, tint: k === 'sand' ? 0.16 : 0.06, macro: k === 'sand' ? 0.2 : 0.08, rim: 0 }); // one for each kind, so nothing is built twice
+  m.map = map; floor.material = m; const id = soft ? proj.place + k : ''; if ((turf ? turf.id : '') !== id) { if (turf) turf.dispose(); turf = null; if (soft) { turf = new S.Turf(scen ? scen.data : { items: [], ground: () => 0 }, k === 'forest'); turf.id = id; world.add(turf.mesh); } } padClear();
+}
+const padClear = () => { if (turf) { const p = proj.objects.find(o => o.type === 'pad'); turf.clear(p ? p.pos : null); } };
+let later = 0, air = ''; function applyEnv(quick) { // quick: while a slider moves, the reflections of the sky follow a moment later
+  const e = proj.env; sky.set(e); textures[e.ground] = textures[e.ground] || S.groundTexture(e.ground, S.FLOOR / 10); if (scen) scen.light(sky, textures[e.ground]); floorLook(e.ground, textures[e.ground]); clearTimeout(later); const id = [e.hour, e.cloud, e.fog, e.ground, proj.place].join(), keep = !!sky.env && (quick || id === air); if (quick) later = setTimeout(applyEnv, 120); sky.surround(ren, S.GROUND[e.ground][0], keep); if (!keep) air = id; RIM.air = sky.uni.low.value.clone().multiplyScalar(0.5 + 0.5 * sky.level); meshes.forEach(m => { const l = m.g.userData.lamp; if (l) l.intensity = sky.day < 0.45 ? 70 : 0; }); stamps++; dirty = true;
+}
 function free(gr) { gr.traverse(m => { if (m.isLight) m.dispose && m.dispose(); }); gr.removeFromParent(); }
 /* Swap the scenery when the project moves to another world. */
 function syncPlace() {
   if ((scen ? scen.key : 'mine') === proj.place) return; if (scen) { scen.dispose(); scen = null; } const p = L.PLACES[proj.place]; if (p.make) { const k = proj.env.ground; textures[k] = textures[k] || S.groundTexture(k, S.FLOOR / 10); scen = new S.Scenery(proj.place, textures[k]); world.add(scen.g); }
-  sky.reach(scen ? 62 : 32, scen ? 220 : 70, scen ? 0.0013 : 0.002); orbW.maxDistance = scen ? 600 : 200; const v = p.view || HOMEVIEW; camW.position.set(...v[0]); orbW.target.set(...v[1]); orbW.update(); applyEnv();
+  sky.reach(scen ? 0.0013 : 0.002); orbW.maxDistance = scen ? 600 : 200; const v = p.view || HOMEVIEW; camW.position.set(...v[0]); orbW.target.set(...v[1]); orbW.update(); applyEnv();
 }
 const groundAt = (x, y) => scen ? Math.round(scen.data.ground(x, y) * 100) / 100 : 0;
 const follow = p => { sky.follow(p); floor.position.set(Math.round(p[0] / 10) * 10, Math.round(p[1] / 10) * 10, 0); }; // the ground repeats every 10 m, so it can move along unseen
 function syncWorld() {
-  syncPlace();
+  syncPlace(); stamps++; padClear();
   const live = new Set(); let lampChange = false;
   for (const o of proj.objects) {
     live.add(o.id); const sig = o.type + JSON.stringify(o.props); let m = meshes.get(o.id);
-    if (!m || m.sig !== sig) { if (m) { if (gizW.object === m.g) gizW.detach(); free(m.g); } m = { g: W.build(o), sig }; m.g.userData.id = o.id; if (W.TYPES[o.type].ghost) m.g.traverse(x => x.layers.set(1)); world.add(m.g); meshes.set(o.id, m); lampChange = true; }
+    if (!m || m.sig !== sig) { if (m) { if (gizW.object === m.g) gizW.detach(); free(m.g); } m = { g: W.build(o), sig }; m.g.userData.id = o.id; if (W.TYPES[o.type].ghost) m.g.traverse(x => x.layers.set(1)); else { const mv = W.TYPES[o.type].mass != null || W.TYPES[o.type].move && o.props.path !== 'none' || /person|dog|fan/.test(o.type); m.g.traverse(x => { if (x.isMesh && x.castShadow) x.layers.enable(mv ? 5 : 4); }); } /* layer 4 throws still shadows, layer 5 moving ones */ world.add(m.g); meshes.set(o.id, m); lampChange = true; }
     m.o = o; m.g.visible = true; m.g.position.set(...o.pos); m.g.rotation.set(...o.rot.map(rad), 'ZYX'); m.g.scale.set(...o.scale);
   }
   meshes.forEach((m, id) => { if (!live.has(id)) { if (gizW.object === m.g) gizW.detach(); free(m.g); meshes.delete(id); } }); if (lampChange) applyEnv(); dirty = true;
 }
-function placeDrone(gr) { const pad = proj.objects.find(o => o.type === 'pad'), b = build(), low = Math.min(-b.frame.body[2] / 2, ...proj.drone.parts.filter(p => p.type !== 'guards').map(p => p.pos[2] - P.partSize(p)[2] / 2)) - 0.012; const p = pad ? pad.pos : [0, 0, 0]; gr.position.set(p[0], p[1], p[2] + 0.03 - low); gr.rotation.set(0, 0, rad(pad ? pad.rot[2] : 0)); return low; }
+function placeDrone(gr) { const pad = proj.objects.find(o => o.type === 'pad'), b = build(), low = Math.min(-b.frame.body[2] / 2, ...proj.drone.parts.filter(p => p.type !== 'guards').map(p => p.pos[2] - P.partSize(p)[2] / 2)) - Math.min(0.012, b.frame.arm * 0.06); const p = pad ? pad.pos : [0, 0, 0]; gr.position.set(p[0], p[1], p[2] + 0.03 - low); gr.rotation.set(0, 0, rad(pad ? pad.rot[2] : 0)); return low; }
 function syncDrone() {
   const s = JSON.stringify([proj.drone.color, proj.drone.frame, proj.drone.motor, proj.drone.prop, proj.drone.parts.map(p => [p.id, p.type, p.model, p.type === 'custom' ? p.props : 0])]);
-  if (s !== sigD) { sigD = s; gizD.detach(); droneW && free(droneW); droneD && free(droneD); droneW = S.droneModel(proj.drone); droneD = S.droneModel(proj.drone); droneW.traverse(m => m.layers.set(1)); droneW.userData.isDrone = true; const L = new T.SpotLight('#fff3d8', 0, 30, 0.5, 0.5, 1.4), lp = proj.drone.parts.find(p => p.type === 'light'); droneW.add(L, L.target); droneW.userData.lamp = L; world.add(droneW); bench.add(droneD); const cg = new T.Mesh(new T.SphereGeometry(0.006, 16, 12), new T.MeshBasicMaterial({ color: '#ffd23d', depthTest: false, transparent: true })); cg.renderOrder = 6; droneD.add(cg); droneD.userData.cg = cg; const fr = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ color: '#7fd0ff', transparent: true, opacity: 0.8 })); droneD.add(fr); droneD.userData.fr = fr; }
+  if (s !== sigD) { sigD = s; gizD.detach(); droneW && free(droneW); droneD && free(droneD); droneW = M.drone(proj.drone); droneD = M.drone(proj.drone); droneW.traverse(m => { m.layers.set(1); if (m.isMesh && m.castShadow) m.layers.enable(5); }); droneW.userData.isDrone = true; const L = new T.SpotLight('#fff3d8', 0, 30, 0.5, 0.5, 1.4), lp = proj.drone.parts.find(p => p.type === 'light'); droneW.add(L, L.target); droneW.userData.lamp = L; world.add(droneW); bench.add(droneD); const cg = new T.Mesh(new T.SphereGeometry(0.006, 16, 12), new T.MeshBasicMaterial({ color: '#ffd23d', depthTest: false, transparent: true })); cg.renderOrder = 6; droneD.add(cg); droneD.userData.cg = cg; const fr = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ color: '#1f7fb5', transparent: true, opacity: 0.8 })); droneD.add(fr); droneD.userData.fr = fr; }
   for (const d of [droneW, droneD]) proj.drone.parts.forEach(p => { const m = d.userData.parts[p.id]; if (m) { m.position.set(...p.pos); m.rotation.set(...p.rot.map(rad), 'ZYX'); } });
   const lp = proj.drone.parts.find(p => p.type === 'light'), L = droneW.userData.lamp; if (lp) { L.position.set(...lp.pos); const q = new T.Vector3(1, 0, 0).applyEuler(new T.Euler(...lp.rot.map(rad), 'ZYX')); L.target.position.copy(L.position).add(q); }
-  const b = build(); droneD.userData.cg.position.set(...b.com); const low = placeDrone(droneW); bench.userData.bf.position.z = low - 0.001; bench.userData.bg.position.z = low;
+  const b = build(); droneD.userData.cg.position.set(...b.com); placeDrone(droneW); { let low = 1; const t = new T.Box3(); droneD.position.set(0, 0, 0); droneD.updateMatrixWorld(true); [droneD.userData.base, ...Object.values(droneD.userData.parts)].forEach(q => { low = Math.min(low, t.setFromObject(q).min.z); }); deck.position.z = low; benchSun.position.set(0.62, 0.34, 1.02 + low); benchSun.target.position.set(0, 0, low); benchSun.target.updateMatrixWorld(); const c = benchSun.shadow.camera, q = Math.max(0.16, droneD.userData.reach * 1.6); c.left = c.bottom = -q; c.right = c.top = q; c.updateProjectionMatrix(); }
   const cam = proj.drone.parts.find(p => p.type === 'camera'), fr = droneD.userData.fr; fr.visible = !!cam; if (cam) { const h = Math.tan(rad(P.spec(cam).hfov) / 2) * 0.16, v = h * 0.75, c = [[0.16, h, v], [0.16, -h, v], [0.16, -h, -v], [0.16, h, -v]], a = []; c.forEach((x, i) => a.push(0, 0, 0, ...x, ...x, ...c[(i + 1) % 4])); fr.geometry.setAttribute('position', new T.Float32BufferAttribute(a, 3)); fr.position.set(...cam.pos); fr.rotation.set(...cam.rot.map(rad), 'ZYX'); }
   dirty = true;
 }
@@ -98,7 +126,7 @@ function placeOutline() {
 const r3 = (v, n) => +v.toFixed(n);
 function pullGizmo() {
   const gz = tab === 'drone' ? gizD : gizW, m = gz.object, o = m && byId(sel.id); if (!o) return; const n = tab === 'drone' ? 4 : 2, e = new T.Euler().setFromQuaternion(m.quaternion, 'ZYX');
-  o.pos = [r3(m.position.x, n), r3(m.position.y, n), r3(m.position.z, n)]; o.rot = [e.x, e.y, e.z].map(v => r3(v * 180 / Math.PI, 1)); if (tab === 'world') o.scale = [m.scale.x, m.scale.y, m.scale.z].map(v => r3(Math.max(0.05, Math.abs(v)), 2)); if (tab === 'drone') syncDrone(); fillXYZ(); sheet();
+  o.pos = [r3(m.position.x, n), r3(m.position.y, n), r3(m.position.z, n)]; o.rot = [e.x, e.y, e.z].map(v => r3(v * 180 / Math.PI, 1)); if (tab === 'world') o.scale = [m.scale.x, m.scale.y, m.scale.z].map(v => r3(Math.max(0.05, Math.abs(v)), 2)); if (tab === 'drone') syncDrone(); else { stamps++; if (o.type === 'pad') padClear(); } fillXYZ(); sheet();
 }
 const ray = () => rayc || (rayc = new T.Raycaster()); let rayc;
 function pointer(e) { const r = ren.domElement.getBoundingClientRect(); return new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); }
@@ -129,7 +157,7 @@ function startFly() {
   const sim = new F.DroneSim(R, rw, clone(proj.drone), Object.assign({}, e), start, { wind, over: scen && ((a, z) => scen.data.roofs.over(a, z)) }), b = sim.b; if (solid) solid.near(start.pos);
   fly = { sim, rw, solid, movers, loose, wind, b, t: 0, acc: 0, last: performance.now(), paused: false, view: 'chase', log: [], rec: [], ev: 0, yawS: start.yaw, camP: null };
   if (!b.canFly) toast(b.warnings.find(w => w.level === 'stop').text, 'bad', 6000);
-  fly.back = [camW.position.clone(), orbW.target.clone()]; gridW.visible = false; orbW.enabled = false; attach(); $('#hud').hidden = false; $('#sticks').hidden = !lite || g.Pocket.on; $('#boot') && $('#boot').remove(); showView(); if (scen) scen.warm(ren, world, camW); $('#map').hidden = !scen || !mapOn; g.Sound.start(); refresh(); ren.domElement.focus({ preventScroll: true });
+  fly.back = [camW.position.clone(), orbW.target.clone()]; gridW.visible = false; orbW.enabled = false; attach(); $('#hud').hidden = false; $('#sticks').hidden = !lite || g.Pocket.on; $('#boot') && $('#boot').remove(); showView(); suns.update(world, sky.dir, RIM.air, start.pos, start.pos, 0, 8); setPicture(); if (scen) scen.warm(ren, world, camW, level > 1); $('#map').hidden = !scen || !mapOn; g.Sound.start(); refresh(); ren.domElement.focus({ preventScroll: true });
 }
 function stopFly() { if (!fly) return; const f = fly; fly = null; g.Sound.stop(); f.rw.free(); if (f.dots) { world.remove(f.dots); f.dots.geometry.dispose(); f.dots.material.dispose(); } camW.position.copy(f.back[0]); orbW.target.copy(f.back[1]); orbW.enabled = true; orbW.update(); gridW.visible = true; $('#map').hidden = true; Object.assign(stick, { l: [0, 0], r: [0, 0], on: false, dl: 0, dr: 0 }); document.querySelectorAll('.stick i').forEach(i => { i.style.transform = ''; }); orbW.enabled = tab === 'world'; $('#hud').hidden = $('#sticks').hidden = $('#static').hidden = true; droneW.visible = true; keys.clear(); syncWorld(); droneW.userData.props.forEach(p => { p.userData.blades.visible = true; p.userData.disc.material.opacity = 0; }); droneW.userData.lamp.intensity = 0; droneW.rotation.order = 'XYZ'; syncDrone(); applyEnv(); refresh(); }
 function resetFly() { if (own) return g.Racing.again(); const a = fly && { view: fly.view }; stopFly(); startFly(); if (a) { fly.view = a.view; panels(); } }
@@ -141,18 +169,19 @@ function pad() {
 }
 function controls(dt) {
   const s = fly.sim, k = c => keys.has(c) ? 1 : 0, g0 = pad(), I = s.input; let t = { fwd: k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown'), left: k('KeyA') + k('ArrowLeft') - k('KeyD') - k('ArrowRight'), up: k('Space') - k('ShiftLeft') - k('ShiftRight'), yaw: k('KeyQ') - k('KeyE'), thr: null };
-  const glass = g.Pocket && g.Pocket.sticks(); if (glass) t = glass; else if (stick.on) t = { yaw: -stick.l[0], up: -stick.l[1], left: -stick.r[0], fwd: -stick.r[1], thr: null }; else if (keys.size && g.Phone) g.Phone.handsOff(); else if (g.Phone && g.Phone.sticks()) t = g.Phone.sticks(); else if (g0 && Math.abs(g0.fwd) + Math.abs(g0.left) + Math.abs(g0.yaw) + Math.abs(g0.up) > 0.02) t = g0;
-  const r = Math.min(1, dt * (s.mode === 'hover' ? 7 : 5)); ['fwd', 'left', 'up', 'yaw'].forEach(n => { I[n] += (Math.max(-1, Math.min(1, t[n])) - I[n]) * r; if (Math.abs(I[n]) < 0.004) I[n] = 0; }); I.thr = t.thr != null && s.mode !== 'hover' ? t.thr : null;
+  const glass = g.Pocket && g.Pocket.sticks(); let hand = true; if (glass) t = glass; else if (stick.on) t = { yaw: -stick.l[0], up: -stick.l[1], left: -stick.r[0], fwd: -stick.r[1], thr: null }; else if (keys.size) { hand = false; if (g.Phone) g.Phone.handsOff(); } else if (g.Phone && g.Phone.sticks()) t = g.Phone.sticks(); else if (g0 && Math.abs(g0.fwd) + Math.abs(g0.left) + Math.abs(g0.yaw) + Math.abs(g0.up) > 0.02) t = g0; else hand = false;
+  if (!hand && s.mode === 'acro') { t.fwd *= 0.55; t.left *= 0.55; t.yaw *= 0.6; } // a key is always a full stick, which is too much here
+  ['fwd', 'left', 'up', 'yaw'].forEach(n => { const w = Math.max(-1, Math.min(1, t[n])), q = hand ? 0.02 : Math.abs(w) > Math.abs(I[n]) ? s.mode === 'hover' ? 0.12 : 0.1 : 0.06; /* sticks go through almost at once, like a real radio; keys ease in, so a tap is a small nudge */ I[n] += (w - I[n]) * (1 - Math.exp(-dt / q)); if (Math.abs(I[n]) < 0.004) I[n] = 0; }); I.thr = t.thr != null && s.mode !== 'hover' ? t.thr : null;
   if (!s.armed && I.up > 0.5 && !s.crashed && s.mode === 'hover' && fly.t > 0.2) s.takeoff(1.5);
 }
 function physics(dt) {
-  const f = fly, s = f.sim; if (f.solid) { f.solid.near(s.p); f.loose.forEach(l => { const p = l.b.translation(), on = Math.hypot(p.x - s.p[0], p.y - s.p[1]) < 38; if (on !== l.b.isEnabled()) l.b.setEnabled(on); }); } f.acc = Math.min(0.06, f.acc + dt); let n = 0; const t0 = performance.now(); controls(dt);
+  const f = fly, s = f.sim; if (f.solid) { f.solid.near(s.p); f.loose.forEach(l => { const p = l.b.translation(), on = Math.hypot(p.x - s.p[0], p.y - s.p[1]) < 38; if (on !== l.b.isEnabled()) l.b.setEnabled(on); }); } f.acc = Math.min(0.1, f.acc + dt); let n = 0; const t0 = performance.now(); controls(dt);
   while (f.acc >= STEP) {
     f.acc -= STEP; f.t += STEP; n++;
     if (n % 4 === 1) f.movers.forEach(m => { const p = W.pose(m.o, f.t + 4 * STEP); m.b.setNextKinematicTranslation({ x: p.pos[0], y: p.pos[1], z: p.pos[2] }); m.b.setNextKinematicRotation({ x: 0, y: 0, z: Math.sin(p.yaw / 2), w: Math.cos(p.yaw / 2) }); });
     s.step(STEP);
     if (n % 2 === 0) looseForces(f, s);
-    f.rw.step(); if (performance.now() - t0 > 24) { f.acc = 0; f.slow = 1; break; }
+    f.rw.step(); if (performance.now() - t0 > 70) { f.acc = 0; f.slow = 1; break; }
   }
   s.read(); if (scen) edges(f, s); if (!f.clear && f.t > 0.1) { f.clear = true; if (s.ray(s.p, [0, 0, 1], 0.3) < 0.01) note('Something stands on the start pad. Stop, then move it or the pad.', 'bad'); } if (f.t - (f.rt || 0) > 0.1) { f.rt = f.t; f.rec.push([f.t, s.p[0], s.p[1], s.p[2], V3(s.v), s.vbat, s.ibat, s.soc, s.mode]); if (f.rec.length > 9000) f.rec.shift(); }
   while (f.ev < s.events.length) { const e = s.events[f.ev++]; g.Sound.event(e.text, f.heard); note(e.text, e.type === 'stop' || e.type === 'hit' ? 'bad' : ''); }
@@ -165,11 +194,10 @@ function edges(f, s) {
 }
 /* What the phone controller may do and see. */
 const phoneApi = {
-  toast,
-  get racing() { return !!own; },
+  toast, get picture() { return PICTURE[picture]; }, get racing() { return !!own; },
   letGo(why) { const f = fly; if (!f) return toast(why, 'bad'); const s = f.sim, held = s.armed; if (held && s.mode !== 'hover') { s.mode = 'hover'; s.sp.p = s.estP.slice(); panels(); } toast(why + (held ? ' Holding position.' : ''), 'bad', 5000); },
   press(b) {
-    if ($('#help').open) $('#help').close();
+    if ($('#help').open) $('#help').close(); if (b === 'picture') { const k = ['auto', '3', '2', '1', '0']; choosePicture(k[(k.indexOf(picture) + 1) % 5]); return; }
     if (own && !fly) { if (b === 'sound') ACT.sound(); else if (b !== 'stop') toast('The race has not started yet.'); return; }
     if (own) { if (b === 'stop') return g.Racing.menu(true); if (b === 'drone' || b === 'world') return toast('Leave the race room to change this.'); if (b === 'pause' && document.hidden || fly.paused && b !== 'view' && b !== 'sound' && b !== 'map' && b !== 'mode') return; }
     if (!fly) { if (b === 'drone') { const k = Object.keys(P.FLEET); pickDrone(k[(k.indexOf(proj.pick) + 1) % k.length]); } if (b === 'world') nextWorld(); if (b === 'sound') ACT.sound(); if (b === 'start') { if (!R) return toast('Still loading. Try again in a moment.'); startFly(); } return; } const f = fly, s = f.sim;
@@ -231,13 +259,13 @@ function hear(cam, sp, dt) {
 /* ---------- drawing ---------- */
 let lastT = performance.now(), hudT = 0;
 function loop(now) {
-  requestAnimationFrame(loop); const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now; if (document.hidden) return;
-  if (fly) { if (!fly.paused) { keepUp(dt); physics(dt); } if (fly) drawFlight(dt); if (now - hudT > 150) { hudT = now; hud(); } return; }
+  requestAnimationFrame(loop); const gap = now - lastT, dt = Math.min(0.1, gap / 1000); lastT = now; if (document.hidden) return;
+  if (fly) { if (!fly.paused) physics(dt); if (fly) { drawFlight(dt); pace(gap); } if (now - hudT > 150) { hudT = now; hud(); } return; }
   if (own && g.Racing.watch()) { g.Racing.draw(camW, null); dirty = true; }
-  if (!dirty && !hasMotion()) return; dirty = false;
-  if (tab === 'world') { if (hasMotion()) meshes.forEach(m => { if (m.o.type === 'person' && m.o.props.pose === 'wave' || m.o.type === 'fan') W.animate(m.g, m.o, now / 1000, { moving: false }); }); placeOutline(); follow([orbW.target.x, orbW.target.y]); if (scen) scen.look(...camW.position); ren.render(world, camW); } else { placeOutline(); ren.render(bench, camD); }
+  const moves = hasMotion() && now - movedT > 32; if (!dirty && !moves) return; dirty = false;
+  if (moves) { movedT = now; meshes.forEach(m => { if (m.o.type === 'person' && m.o.props.pose === 'wave' || m.o.type === 'fan') W.animate(m.g, m.o, now / 1000, { moving: false }); }); } drawEditor(now);
 }
-const calm = matchMedia('(prefers-reduced-motion:reduce)'), hasMotion = () => tab === 'world' && !calm.matches && proj.objects.some(o => o.type === 'fan' || o.props.pose === 'wave');
+let movedT = 0; const calm = matchMedia('(prefers-reduced-motion:reduce)'), hasMotion = () => tab === 'world' && !calm.matches && proj.objects.some(o => o.type === 'fan' || o.props.pose === 'wave');
 const chaseC = () => camF || (camF = new T.PerspectiveCamera(58, 1, 0.03, 4000)); let camF;
 const lightWanted = f => !!(f.b.has.light && (f.light != null ? f.light : sky.day < 0.45));
 const FAR = 240; // people and cars further off than this are not drawn
@@ -249,16 +277,16 @@ function moveThings(f) { // put moving and loose things where the physics has th
 function drawFlight(dt) {
   const f = fly, s = f.sim, d = droneW, sp = f.paused || !s.armed ? s.p : F.V.add(s.p, F.V.mul(s.v, f.acc)), sq = f.paused || !s.armed ? s.q : F.Q.spin(s.q, s.om, f.acc); d.position.set(...sp); // drawn where it is now, not at the last physics step, so it moves evenly
   d.quaternion.copy(qt(sq));
-  d.userData.props.forEach((p, i) => { const w = s.w[i], fast = w > 180; p.userData.blades.visible = !fast && s.health[i] > 0; p.userData.blades.rotation.z += p.userData.dir * w * dt; p.userData.disc.material.opacity = fast && s.health[i] > 0 ? 0.34 : 0; });
+  d.userData.props.forEach((p, i) => { const w = s.w[i], fast = w > 180; p.userData.blades.visible = !fast && s.health[i] > 0; p.userData.blades.rotation.z += p.userData.dir * w * dt; p.userData.disc.material.opacity = fast && s.health[i] > 0 ? 0.32 : 0; });
   s.lightOn = lightWanted(f); d.userData.lamp.intensity = s.lightOn && s.vbat > 6 ? 60 : 0;
   moveThings(f); drawSensed(f); follow(sp);
   const cam = chaseC(), r = $('#view').getBoundingClientRect(); cam.aspect = r.width / r.height; cam.layers.enable(1); let use = cam;
   if (f.view === 'free') { if (f.freeP) { const dl = d.position.clone().sub(f.freeP); camW.position.add(dl); orbW.target.add(dl); } else { orbW.target.copy(d.position); camW.position.copy(cam.position); } f.freeP = d.position.clone(); orbW.enabled = true; orbW.update(); use = camW; }
   else { f.freeP = null; orbW.enabled = false;
-    if (f.view === 'chase' || (f.view === 'pilot' && !pilotCam(f.b))) { const sz = Math.max(0.7, f.b.frame.arm / 0.16); { const w1 = F.Q.yaw(sq), w0 = f.yawW == null ? w1 : f.yawW, q = Math.exp(-dt * 4), h = dt > 0 ? (1 - q) / (dt * 4) : 1; f.yawS += F.wrap(w0 - f.yawS) * (1 - q) + F.wrap(w1 - w0) * (1 - h); f.yawW = w1; } const want = new T.Vector3(sp[0] - Math.cos(f.yawS) * 2.1 * sz, sp[1] - Math.sin(f.yawS) * 2.1 * sz, Math.max(0.25, sp[2] + 0.75 * sz)); if (!f.camP) f.camP = want.clone(); const dir = want.clone().sub(d.position), L = dir.length(), hit = s.ray(s.p, dir.clone().normalize().toArray(), L); const room = hit < L ? Math.max(0.35, hit - 0.15) : L; f.room = Math.min(room, f.room == null ? L : f.room + (L - f.room) * (1 - Math.exp(-dt * 1.5))); if (f.room < L - 0.01) want.copy(d.position).addScaledVector(dir.normalize(), f.room); /* same lag whether frames come evenly or not */ { const w0 = f.camW || want, q = Math.exp(-dt * 9), h = dt > 0 ? (1 - q) / (dt * 9) : 1; if (w0.distanceTo(want) < 3) f.camP.multiplyScalar(q).addScaledVector(w0, h - q).addScaledVector(want, 1 - h); else f.camP.lerp(want, 1 - q); f.camW = want.clone(); } cam.fov = 58; cam.near = 0.1; cam.position.copy(f.camP); cam.up.set(0, 0, 1); cam.lookAt(d.position.x + Math.cos(f.yawS) * 0.8, d.position.y + Math.sin(f.yawS) * 0.8, d.position.z + 0.12); }
-    else { const c = f.b.has.fpvcam, hf = P.spec(c).hfov; cam.position.copy(v3(F.V.add(sp, F.Q.rot(sq, c.pos)))); cam.quaternion.copy(qt(sq).multiply(mount(c)).multiply(S.Lens.FIX)); cam.fov = S.Lens.vfov(hf, cam.aspect); cam.near = 0.03; cam.layers.disable(1); }
+    if (f.view === 'chase' || (f.view === 'pilot' && !pilotCam(f.b))) { const sz = Math.max(0.6, Math.min(1.9, f.b.frame.arm / 0.155)); { const w1 = F.Q.yaw(sq), w0 = f.yawW == null ? w1 : f.yawW, q = Math.exp(-dt * 4), h = dt > 0 ? (1 - q) / (dt * 4) : 1; f.yawS += F.wrap(w0 - f.yawS) * (1 - q) + F.wrap(w1 - w0) * (1 - h); f.yawW = w1; } const want = new T.Vector3(sp[0] - Math.cos(f.yawS) * 1.7 * sz, sp[1] - Math.sin(f.yawS) * 1.7 * sz, Math.max(0.2, sp[2] + 0.62 * sz)); if (!f.camP) f.camP = want.clone(); const dir = want.clone().sub(d.position), L = dir.length(), hit = s.ray(s.p, dir.clone().normalize().toArray(), L); const room = hit < L ? Math.max(0.35, hit - 0.15) : L; f.room = Math.min(room, f.room == null ? L : f.room + (L - f.room) * (1 - Math.exp(-dt * 1.5))); if (f.room < L - 0.01) want.copy(d.position).addScaledVector(dir.normalize(), f.room); /* same lag whether frames come evenly or not */ { const w0 = f.camW || want, q = Math.exp(-dt * 9), h = dt > 0 ? (1 - q) / (dt * 9) : 1; if (w0.distanceTo(want) < 3) f.camP.multiplyScalar(q).addScaledVector(w0, h - q).addScaledVector(want, 1 - h); else f.camP.lerp(want, 1 - q); f.camW = want.clone(); } cam.fov = 56; cam.near = Math.min(0.1, sz * 0.25); cam.position.copy(f.camP); cam.up.set(0, 0, 1); cam.lookAt(d.position.x + Math.cos(f.yawS) * 0.6 * sz, d.position.y + Math.sin(f.yawS) * 0.6 * sz, d.position.z + 0.1 * sz); }
+    else { const c = f.b.has.fpvcam, hf = P.spec(c).hfov; cam.position.copy(v3(F.V.add(sp, F.Q.rot(sq, c.pos)))); cam.quaternion.copy(qt(sq).multiply(mount(c)).multiply(S.Lens.FIX)); cam.fov = S.Lens.vfov(hf, cam.aspect); cam.near = 0.04; cam.layers.disable(1); }
     if (g.Pocket && g.Pocket.on && f.view === 'chase') cam.setViewOffset(r.width, r.height, 0, r.height * 0.13, r.width, r.height); else cam.clearViewOffset(); /* keeps the drone above the buttons on a phone */ }
-  if (own) g.Racing.draw(use, r); if (scen) scen.look(...use.position); ren.render(world, use); g.Sound.frame(f.paused ? null : hear(use, sp, dt), dt, t => toast(t, '', 5000)); const pv = f.view === 'pilot' && !!pilotCam(f.b); drawStatic(pv, f.video == null ? 1 : f.video);
+  if (own) g.Racing.draw(use, r); drawWorld(use, use.position.toArray(), sp, Math.min(60, s.agl), s.v, f.t); g.Sound.frame(f.paused ? null : hear(use, sp, dt), dt, t => toast(t, '', 5000)); const pv = f.view === 'pilot' && !!pilotCam(f.b); drawStatic(pv, f.video == null ? 1 : f.video);
 }
 function hud() {
   const f = fly; if (!f) return; if (!$('#map').hidden) drawMap(f); const s = f.sim, set = (id, t) => { const e = document.getElementById(id); if (e && e.textContent !== t) e.textContent = t; };
@@ -319,6 +347,7 @@ function leftFly() {
   const tricks = s.b.twr < 2.5 || s.rateMax < 6 ? '<p>This drone is too heavy for flips. Pick a lighter one at the top.</p>' : `<div class="shelf"><button data-do="front"${no}>Front flip</button><button data-do="back"${no}>Back flip</button><button data-do="rollL"${no}>Roll left</button><button data-do="rollR"${no}>Roll right</button></div><p>Fly above 3 m first. Keys: Z flips, C rolls. Hold S or A for the other way.</p>`;
   return sec('Fly', `<div class="shelf"><button data-do="takeoff"${a ? ' disabled' : ''}>Take off</button><button data-do="land"${a ? '' : ' disabled'}>Land</button><button data-do="home"${a ? '' : ' disabled'}>Return home</button><button data-do="kill"${a ? '' : ' disabled'}>Stop motors</button><button data-do="pause">${f.paused ? 'Resume' : 'Pause'}</button><button data-do="reset">Reset</button></div><div class="f"><label for="fm">Flight mode</label><select id="fm">${Object.entries(MODES).map(([k, t]) => `<option value="${k}"${s.mode === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>${f.b.has.light ? `<div class="f"><label for="fl">Spotlight</label><input type="checkbox" id="fl"${lightWanted(f) ? ' checked' : ''}></div>` : ''}<p>${matchMedia('(pointer:coarse)').matches ? 'Left stick climbs and turns. Right stick moves.' : 'Move with W A S D, turn with Q and E, climb with Space, descend with Shift.' + ' Or use your phone: click Phone at the top.'}</p>`)
     + sec('Sound', `<div class="f"><label for="snd">On</label><input type="checkbox" id="snd"${g.Sound.set.on ? ' checked' : ''}></div><div class="f"><label for="vol">Volume</label><span class="rng"><input type="range" id="vol" min="0" max="1" step="0.05" value="${g.Sound.set.vol}"><output>${Math.round(g.Sound.set.vol * 100)}%</output></span></div>`)
+    + sec('Picture', `<div class="f"><label for="pict">Quality</label><select id="pict">${['auto', 3, 2, 1, 0].map(k => `<option value="${k}"${String(k) === picture ? ' selected' : ''}>${PICTURE[k]}</option>`).join('')}</select></div><p>Automatic makes the picture simpler when the computer is slow.</p>`)
     + sec('Stunts', tricks) + sec('Obstacle avoidance', leftAvoid(f))
     + sec('Flight log', `<ol class="log" id="log" style="padding:0"></ol><div class="row"><button data-do="csv">Save flight data</button></div>`);
 }
@@ -414,7 +443,7 @@ const ACT = {
   fresh: () => { const s = freshWorld(proj.place); proj.objects = s.objects; proj.env = s.env; sel = { k: 'env' }; refresh(true); commit(); toast(`${L.PLACES[proj.place].name} is back to how it came. Undo brings your changes back.`, 'good', 5000); }, map: () => { mapOn = $('#map').hidden; $('#map').hidden = !mapOn; },
 };
 function changed(p, live) {
-  const c = p.split(':')[0]; if (c === 'env') applyEnv(); if (c === 'obj') { syncWorld(); if (sel.k === 'obj') attach(); } if (c === 'part' || c === 'drone') { syncDrone(); attach(); sheet(); }
+  const c = p.split(':')[0]; if (c === 'env' && /hour|cloud|fog|ground/.test(p)) applyEnv(live); if (c === 'obj') { syncWorld(); if (sel.k === 'obj') attach(); } if (c === 'part' || c === 'drone') { syncDrone(); attach(); sheet(); }
   if (!live) { commit(); if (!/^(env):|\.pos|\.rot|\.scale/.test(p)) panels(); }
 }
 function onField(e, live) {
@@ -438,6 +467,7 @@ function events() {
   document.addEventListener('input', e => { if (e.target.id === 'vol') { g.Sound.volume(+e.target.value); e.target.nextElementSibling.textContent = Math.round(e.target.value * 100) + '%'; return; } if (e.target.type !== 'number' || /^(obj|part):(pos|rot|scale|props)/.test(e.target.dataset.p || '')) onField(e, true); });
   document.addEventListener('change', e => {
     const i = e.target; if (i.dataset.p) return onField(e, false);
+    if (i.id === 'pict') { choosePicture(i.value); ren.domElement.focus({ preventScroll: true }); }
     if (i.id === 'snd') { g.Sound.toggle(i.checked); panels(); }
     if ((i.id === 'av' || i.id === 'avm') && fly) { const t = i.id === 'av' ? { avoid: i.checked } : { margin: +i.value }; Object.assign(proj.drone.tune, t); Object.assign(fly.sim.drone.tune, t); if (i.id === 'avm') i.nextElementSibling.textContent = fmt(+i.value, 'm'); commit(); } if (i.id === 'fm' && fly) { fly.sim.mode = i.value; if (i.value === 'hover') fly.sim.sp.p = fly.sim.estP.slice(); ren.domElement.focus({ preventScroll: true }); } if (i.id === 'fl' && fly) fly.light = i.checked;
     if (i.id === 'open' && i.files[0]) { const fl = i.files[0]; i.value = ''; $('#file').open = false; fl.text().then(t => { const j = repair(JSON.parse(t).proj); if (!j) throw 0; if (fly) stopFly(); j.base = 2; proj = j; sel = { k: 'env' }; refresh(true); commit(); toast('Project opened', 'good'); }).catch(() => toast('That file is not a drone project.', 'bad')); }
@@ -487,6 +517,6 @@ g.App = {
   start(o) { g.Sound.init(); T = g.THREE; OC = o.OrbitControls; TC = o.TransformControls; let saved = null; try { const raw = localStorage.getItem(KEY); try { saved = JSON.parse(raw); } catch (e) { saved = {}; } } catch (e) { /* no storage: start fresh */ } try { proj = saved && repair(saved.proj); } catch (e) { proj = null; } if (!proj) { if (saved) keepBroken(); proj = first(); } if (!proj.base) { if (plain(proj) === plain(repair(sample()))) proj = first(); proj.base = 2; } // saved before the defaults changed, and never edited: use the new ones
     init3D(); events(); try { setTab('world'); applyEnv(); } catch (e) { if (!saved) throw e; console.error(e); keepBroken(); proj = first(); setTab('world'); applyEnv(); } commit(); try { const h = JSON.parse(localStorage.getItem(KEY + '-panels')); if (h) { hidden.left = !!h.left; hidden.right = !!h.right; } } catch (e) { /* both shown */ } layout(); if (g.Phone) g.Phone.start(phoneApi); if (g.Pocket) g.Pocket.start(phoneApi); if (g.Racing) g.Racing.start(raceApi); $('#boot') && ($('#boot').textContent = 'Loading the physics'); buttons(); },
   physicsReady(r) { R = r; $('#boot') && $('#boot').remove(); buttons(); },
-  _: { drawFlight, follow: p => follow(p), sky: () => sky, floor: () => floor, get proj() { return proj; }, get fly() { return fly; }, setTab, startFly, stopFly, select, commit, refresh, physics, get own() { return own; }, addObj, addPart, get scen() { return scen; }, pickWorld, pickDrone, ren: () => ren, world: () => world, hud, camW: () => camW, orbW: () => orbW },
+  _: { drawFlight, follow: p => follow(p), sky: () => sky, floor: () => floor, get proj() { return proj; }, get fly() { return fly; }, setTab, startFly, stopFly, select, commit, refresh, physics, get own() { return own; }, addObj, addPart, get scen() { return scen; }, pickWorld, pickDrone, ren: () => ren, get suns() { return suns; }, get level() { return level; }, set level(v) { level = v; }, applyEnv, choosePicture, redraw: () => drawEditor(performance.now()), wet: () => mirror && Q3.uniforms().rMirOn.value, world: () => world, hud, camW: () => camW, orbW: () => orbW },
 };
 })(window);

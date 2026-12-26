@@ -188,6 +188,7 @@ function analyse(drone, env) {
   out.maxT = maxT; out.twr = mass > 0 ? N * maxT / (mass * g) : 0; out.hoverW = hv.w;
   // motor time constant around hover
   out.tau = rt.J / (rt.kt * rt.kt / rt.r + 2 * rho * rt.kQ * hv.w);
+  out.keep = Math.max(0.02, Math.min(0.16, out.tau * 2.4 - 0.02)); out.draw = () => 1; // keep: power kept back for steering at full throttle. draw: these motors are already fitted to loaded tests
   const stop = t => warn.push({ level: 'stop', text: t }), note = t => warn.push({ level: 'note', text: t });
   if (!bat) stop('Add a battery. Nothing has power yet.');
   if (!has.fc) stop('Add a flight controller. The motors cannot run without one.');

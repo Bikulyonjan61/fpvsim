@@ -27,7 +27,7 @@ class DroneSim {
   constructor(R, world, drone, env, start, hooks) {
     this.R = R; this.world = world; this.env = env; this.hooks = hooks || {}; this.drone = drone;
     const b = this.b = P.analyse(drone, env), rt = b.rotor;
-    const zl = Math.min(-b.frame.body[2] / 2, ...drone.parts.filter(p => p.type !== 'guards').map(p => p.pos[2] - P.partSize(p)[2] / 2)); this.belly = zl - 0.012;
+    const zl = Math.min(-b.frame.body[2] / 2, ...drone.parts.filter(p => p.type !== 'guards').map(p => p.pos[2] - P.partSize(p)[2] / 2)); this.belly = zl - Math.min(0.012, b.frame.arm * 0.06);
     const yaw = start.yaw || 0;
     this.body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(start.pos[0], start.pos[1], start.pos[2] - this.belly + 0.002)
       .setRotation({ x: 0, y: 0, z: Math.sin(yaw / 2), w: Math.cos(yaw / 2) }).setCanSleep(false).setCcdEnabled(true).setLinearDamping(0).setAngularDamping(0));
@@ -36,19 +36,21 @@ class DroneSim {
     const col = (d) => world.createCollider(d.setDensity(0).setFriction(0.7).setRestitution(0.15), this.body), h = b.frame.body;
     this.colliders = [col(R.ColliderDesc.cuboid(h[0] / 2, h[1] / 2, (h[2] / 2 - this.belly) / 2).setTranslation(0, 0, (h[2] / 2 + this.belly) / 2))];
     const pad = b.frame.arm * 0.62; // landing legs, so it rests level
-    [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([i, j]) => this.colliders.push(col(R.ColliderDesc.ball(0.012).setTranslation(i * pad, j * pad, this.belly + 0.012))));
+    const foot = Math.min(0.012, b.frame.arm * 0.12);
+    [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([i, j]) => this.colliders.push(col(R.ColliderDesc.ball(foot).setTranslation(i * pad, j * pad, this.belly + foot))));
     const pr = rt.R * (b.guard ? 1.08 : 0.95); // each propeller is a star of three rounded bars: a thin disc makes the physics engine throw the drone away now and then
-    b.motors.forEach(m => [0, 1, 2].forEach(i => { const a = i * Math.PI / 6; this.colliders.push(col(R.ColliderDesc.capsule(pr - 0.008, 0.008).setRotation({ x: 0, y: 0, z: Math.sin(a), w: Math.cos(a) }).setTranslation(m.x, m.y, m.z + 0.01))); }));
+    b.motors.forEach(m => [0, 1, 2].forEach(i => { const a = i * Math.PI / 6; this.colliders.push(col(R.ColliderDesc.capsule(pr - Math.min(0.008, rt.R * 0.13), Math.min(0.008, rt.R * 0.13)).setRotation({ x: 0, y: 0, z: Math.sin(a), w: Math.cos(a) }).setTranslation(m.x, m.y, m.z + 0.01))); }));
     drone.parts.forEach(p => { const s = P.partSize(p); if (s[0] * s[1] * s[2] > 3e-5) { const q = P.matQuat(P.eulerMat(p.rot || [0, 0, 0])); this.colliders.push(col(R.ColliderDesc.cuboid(s[0] / 2, s[1] / 2, s[2] / 2).setTranslation(...p.pos).setRotation(q))); } });
     const N = b.motors.length, E = b.principal, X = P.jacobi(b.inertia).vec; this.N = N; this.Ji = [0, 1, 2].map(i => [0, 1, 2].map(j => X[i][0] * X[j][0] / E[0] + X[i][1] * X[j][1] / E[1] + X[i][2] * X[j][2] / E[2])); // turns a twist into a change of spin
     this.w = new Float64Array(N); this.duty = new Float64Array(N); this.amps = new Float64Array(N); this.health = new Float64Array(N).fill(1); this.thrust = new Float64Array(N); this.des = new Float64Array(N);
+    this.power = [0, 1, 2].map(i => i === 2 ? 250 : b.maxT * b.motors.reduce((a, m) => a + Math.abs(m[i ? 'x' : 'y']), 0) / 2 / b.inertia[i][i]); // the hardest the motors can turn it, rad/s2
     this.sx2 = b.motors.reduce((s, m) => s + m.x * m.x, 0); this.sy2 = b.motors.reduce((s, m) => s + m.y * m.y, 0);
     this.soc = 1; this.used = 0; this.vbat = b.bat ? b.bat.cells * ocv(b.bat.chem, 1) : 0; this.vmeas = this.vbat; this.ibat = 0; this.auxW = b.partsW;
     this.escA = b.has.fc ? P.spec(b.has.fc).escA : 0; this.armed = false; this.mode = 'hover'; this.auto = null; this.nav = null; this.lightOn = false; this.t = 0; this.airTime = 0;
     this.sp = { p: null, yaw }; this.iv = [0, 0, 0]; this.ir = [0, 0, 0]; this.wf = [0, 0, 0]; this.hs = 1;
     this.home = start.pos.slice(); this.err = [0, 0, 0]; this.gust = [0, 0, 0]; this.gustRaw = [gauss(), gauss(), gauss()]; this.agl = 0; this.front = Infinity; this.contact = false; this.lastV = [0, 0, 0]; this.predV = null; this.events = []; this.impact = 0; this.k = 0; this.ground = 1; this.vrs = 0; this.flip = 0; this.still = 0;
     this.input = { fwd: 0, left: 0, up: 0, yaw: 0, thr: null };
-    const te = b.tau * 0.62 * Math.max(1, Math.sqrt(5 / env.gravity)), tu = drone.tune; this.kr = 0.5 / te * tu.p; this.ka = Math.min(9, 0.5 / te / 3); this.ki = this.kr * 1.2 * tu.i; this.kd = 0.12 * tu.d; this.rateMax = tu.rate ? tu.rate * Math.PI / 180 : 11; this.trk = null;
+    const te = b.tau * 0.62 * Math.max(1, Math.sqrt(5 / env.gravity)), tu = drone.tune; this.kr = 0.5 / te * tu.p; this.ka = Math.min(9, 0.5 / te / 3); this.ki = this.kr * 1.2 * tu.i; this.kd = 0.12 * tu.d; this.rateMax = tu.rate ? tu.rate * Math.PI / 180 : 11; this.trk = null; this.spl = [0, 0, 0]; this.relax = Math.max(0.012, te); this.eddy = new Float64Array(N);
     this.vn = [0, 0]; this.vr = [0, 0]; this.er = [0, 0, 0]; this.af = [0, 0]; this.vc = null; this.ca = [0, 0]; this.stopping = false; this.avoid = new Avoider(this); this.read();
   }
   get avoiding() { return this.avoid.on && this.drone.tune.avoid !== false; }
@@ -160,31 +162,34 @@ class DroneSim {
   control(dt) {
     const b = this.b, I = this.input, rt = b.rotor, N = this.N, G = this.env.gravity; let T, sp;
     if (!this.armed) { this.des.fill(0); return; }
+    if (this.k % 5 === 1 || !this.fullT) this.fullT = Math.max(0.02, P.steady(Object.assign({}, rt, { kQ: rt.kQ * (this.load || 1) }), this.vmeas, b.rho).T); // full power now: more when flying fast, because the propellers turn more easily, less as the battery empties
     const zb = this.up;
     if (this.trk) [sp, T] = this.trickStep(dt);
     else if (this.mode === 'hover') {
       const o = this.outer(dt), z = o.z; T = Math.max(0.1, V.dot(o.F, zb)); T = V.dot(z, zb) > 0 ? Math.min(T, V.len(o.F)) : 0.2 * b.mass * G;
       sp = this.attitude(z, o.yr);
     } else {
-      const thr = I.thr != null ? I.thr * I.thr * b.maxT * N * 0.9 : b.mass * G * (1 + I.up * (I.up > 0 ? Math.max(0.2, Math.min(this.drone.tune.punch || 1.75, 0.9 * b.twr) - 1) : (this.drone.tune.punch || 0) > 2 ? 0.92 : 0.75));
+      const thr = I.thr != null ? I.thr * I.thr * this.fullT * N : b.mass * G * (1 + I.up * (I.up > 0 ? Math.max(0.2, Math.min(this.drone.tune.punch || 1.75, 0.9 * b.twr) - 1) : (this.drone.tune.punch || 0) > 2 ? 0.92 : 0.75));
       if (this.mode === 'level') { const m = this.drone.tune.tilt * Math.PI / 180, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), f = Math.tan(I.fwd * m), l = Math.tan(I.left * m); sp = this.attitude(V.norm([f * cy - l * sy, f * sy + l * cy, 1]), I.yaw * 3); T = I.thr != null ? thr : thr / Math.max(0.6, zb[2]); }
-      else { sp = [-I.left * this.rateMax, I.fwd * this.rateMax, I.yaw * 6]; T = thr; }
+      else { sp = [-this.stickRate(I.left, this.rateMax), this.stickRate(I.fwd, this.rateMax), this.stickRate(I.yaw, 6)]; T = thr; }
       this.sp.p = this.estP.slice(); this.sp.yaw = this.yaw; this.iv = [0, 0, 0]; this.vc = null; this.af = [0, 0]; this.ca = [0, 0]; this.stopping = true;
     }
     const w = this.om, n = 0.01 * (1 + 25 * this.vibration), J = b.inertia, tau = [0, 0, 0], sat = [this.kr, this.kr, this.kr * 0.45], acc = [0, 0, 0];
     for (let i = 0; i < 3; i++) {
-      const m = w[i] + n * gauss(), e = sp[i] - m; const old = this.wf[i]; this.wf[i] += (w[i] - old) * Math.min(1, dt / 0.006);
-      const al = (this.wf[i] - old) / dt; if (!this.contact) this.ir[i] = clamp(this.ir[i] + this.ki * e * dt, -40, 40); else this.ir[i] *= 1 - dt * 4;
-      acc[i] = clamp(sat[i] * e + this.ir[i] - this.kd * al, -250, 250);
+      const m = w[i] + n * gauss(), e = sp[i] - m; this.spl[i] += (sp[i] - this.spl[i]) * Math.min(1, dt / this.relax); const calm = this.mode === 'acro' || this.trk ? Math.max(0, 1 - Math.abs(sp[i] - this.spl[i]) / 2.5) : 1; /* while the stick moves fast the slow part of the controller waits, as in Betaflight, or the drone would swing past and bounce back */ const old = this.wf[i]; this.wf[i] += (w[i] - old) * Math.min(1, dt / 0.006);
+      const al = (this.wf[i] - old) / dt; if (!this.contact) { const k = this.duty.some(u => u > 0.995) && e * this.ir[i] > 0 ? 0 : 1; this.ir[i] = clamp(this.ir[i] + k * calm * this.ki * e * dt, -Math.max(40, 0.5 * this.power[i]), Math.max(40, 0.5 * this.power[i])); } else this.ir[i] *= 1 - dt * 4;
+      acc[i] = clamp(sat[i] * e + this.ir[i] - this.kd * al, -Math.max(250, this.power[i]), Math.max(250, this.power[i]));
     }
     for (let i = 0; i < 3; i++) tau[i] = J[i][0] * acc[0] + J[i][1] * acc[1] + J[i][2] * acc[2];
-    const c = rt.kQ / rt.kT, tm = Math.max(0.05, b.maxT * Math.min(1, (this.vmeas / (b.bat.cells * 4)) ** 2)), lo = Math.min(0.015 * tm, 0.15 * b.mass * G / N); // idle speed; lower where gravity is weak, or the drone could never come down
+    const c = rt.kQ / rt.kT, tm = this.fullT, lo = Math.min(0.015 * tm, 0.15 * b.mass * G / N); // idle speed; lower where gravity is weak, or the drone could never come down
     const rp = b.motors.map(m => tau[0] * m.y / this.sy2 - tau[1] * m.x / this.sx2), yw = b.motors.map(m => -tau[2] * m.dir / (N * c));
     const span = a => Math.max(...a) - Math.min(...a); let k = Math.min(1, (tm - lo) / (span(rp) || 1e-9)); const r2 = rp.map(v => v * k);
     const ymax = 0.25 * tm; k = Math.min(1, ymax / (Math.max(...yw.map(Math.abs)) || 1e-9)); let mix = r2.map((v, i) => v + yw[i] * k); const s2 = span(mix); if (s2 > tm - lo) mix = r2;
-    const col = clamp(T / N, lo - Math.min(...mix), tm - Math.max(...mix)), rho = b.rho;
+    const col = clamp(T / N, lo - Math.min(...mix), Math.max(lo, tm * (1 - b.keep) - Math.max(...mix))), rho = b.rho;
     for (let i = 0; i < N; i++) this.des[i] = Math.sqrt(clamp(col + mix[i], lo, tm) / (rho * rt.kT));
   }
+  /* Betaflight's usual stick curve (Actual rates): 70 degrees a second at the middle, so small corrections are easy, and full speed only at the end. */
+  stickRate(s, max) { const c = Math.min(max, 70 * Math.PI / 180); return c * s + (max - c) * s * Math.abs(s); }
   attitude(z, yawRate) {
     if (Math.abs(yawRate) > 0.02) { this.sp.yaw = wrap(this.yaw + clamp(yawRate * 0.18, -0.6, 0.6)); this.turning = true; } else if (this.turning) { this.sp.yaw = wrap(this.yaw + this.om[2] * 0.15); this.turning = false; }
     const h = [Math.cos(this.sp.yaw), Math.sin(this.sp.yaw), 0], y = V.norm(V.cross(z, h)), x = V.cross(y, z);
@@ -198,6 +203,7 @@ class DroneSim {
   stepGust(dt) { // Dryden model near the ground: gusts are patches of air of a certain size that blow past (or that the drone flies through)
     const h = clamp(this.agl, 3, 300) / 0.3048, Lu = 0.3048 * h / (0.177 + 0.000823 * h) ** 1.2, U = Math.max(1.5, this.airspeed || 0);
     for (let i = 0; i < 3; i++) { const T = clamp((i < 2 ? Lu : 0.3048 * h) / U, 1, 60), g = this.gustRaw; g[i] += -g[i] * dt / T + Math.sqrt(2 * dt / T) * gauss(); this.gust[i] += (g[i] - this.gust[i]) * dt / 0.15; } // smaller than the drone averages out
+    const s = (this.env.gusts || 0) * 0.5, a = 1.41 * this.b.frame.arm, T = clamp(a / U, 0.01, 0.2), k = s * 0.92 * Math.cbrt(a / Lu); for (let i = 0; i < this.N; i++) this.eddy[i] += -this.eddy[i] * dt / T + k * Math.sqrt(2 * dt / T) * gauss(); // small whirls hit each propeller a little differently (Kolmogorov), so wind makes a drone twitch
   }
 
   /* Is the drone touching something? The engine's list also holds shapes that are only near, so the real gap is checked. */
@@ -220,18 +226,18 @@ class DroneSim {
     this.contact = this.touches(); if (this.predK != null) this.calm();
     if (this.predV) { const j = V.len(V.sub(this.v, this.predV)); if (j > 0.6) this.hit(j); }
     this.sensors(dt); this.vibration = this.health.reduce((s, h) => s + (1 - h), 0) / N;
-    if (b.has.fc && this.vbat > 5) this.control(dt); else this.des.fill(0);
+    if (b.has.fc && b.bat && this.vbat > b.bat.cells * 2.5) this.control(dt); else this.des.fill(0);
     const qi = Q.inv(this.q), wind = this.windAt(this.p), va = Q.rot(qi, V.sub(this.v, wind)); this.wind = wind; this.airspeed = V.len(va);
     // motors and battery
     const F = [0, 0, 0], M = [0, 0, 0], h = dt / 4; let Ib = 0; this.vmeas += (this.vbat - this.vmeas) * Math.min(1, dt / 0.05);
     // ground effect after Cheeseman and Bennett: height of the rotors themselves, and it fades with speed
     const near = Math.max(0.5 * rt.R, this.agl + b.motors[0].z - this.belly), v2 = (va[0] * va[0] + va[1] * va[1]) * 2 * rho * rt.A * N / (b.mass * this.env.gravity);
     this.ground = this.agl < 6 * rt.R && this.up[2] > 0.7 ? 1 / (1 - (rt.R / (4 * near)) ** 2 / (1 + v2)) : 1;
-    let spin = 0, vrs = 0;
+    let spin = 0, vrs = 0, load = 0;
     for (let i = 0; i < N; i++) {
-      const m = b.motors[i], r = [m.x - b.com[0], m.y - b.com[1], m.z - b.com[2]], vr = V.add(va, V.cross(this.om, r)); let w = this.w[i];
+      const m = b.motors[i], r = [m.x - b.com[0], m.y - b.com[1], m.z - b.com[2]], vr = V.add(va, V.cross(this.om, r)); vr[2] -= this.eddy[i]; let w = this.w[i];
       const n = w / (2 * Math.PI), J = n > 5 ? vr[2] / (n * rt.D) : 0, fT = clamp(1 - J / rt.j0, 0, 1.3), fQ = clamp(1 - 0.6 * J / rt.j0, 0.2, 1.25);
-      let I = 0;
+      let I = 0; load += fQ / N;
       const on = this.armed && this.vbat > b.bat?.cells * 2.7;
       for (let s = 0; s < 4; s++) {
         let u = 0; if (on) { const wd = this.des[i], i0 = rho * rt.kQ * wd * wd / rt.kt + rt.i0; u = clamp((wd / rt.kv + i0 * rt.r + 0.6 * (wd - w) / rt.kv) / this.vmeas, 0.02, 1); }
@@ -239,7 +245,7 @@ class DroneSim {
         const drag = rho * rt.kQ * fQ * w * w * this.health[i] + rt.kt * rt.i0 * Math.min(1, w / 20); w = Math.max(0, w + (rt.kt * I - drag) / rt.J * h);
       }
       M[2] -= m.dir * rt.J * (w - this.w[i]) / dt; // speeding a rotor up twists the frame the other way
-      this.w[i] = w; this.amps[i] = I; Ib += Math.max(-2, this.duty[i] * I);
+      this.w[i] = w; this.amps[i] = I; Ib += Math.max(-2, this.duty[i] * I) * b.draw(this.thrust[i]);
       let T = rho * rt.kT * w * w * fT * this.health[i]; const vh = Math.sqrt(Math.max(1e-6, T) / (2 * rho * rt.A)), x = -vr[2] / vh, side = Math.hypot(vr[0], vr[1]);
       if (x > 0.5 && x < 1.7 && side < vh && T > 0.1) { const k = Math.sin(Math.PI * (x - 0.5) / 1.2) * (1 - side / vh); T *= 1 - k * (0.22 + 0.10 * gauss()); vrs = Math.max(vrs, k); }
       T *= this.ground; this.thrust[i] = T;
@@ -247,13 +253,13 @@ class DroneSim {
       F[0] += f[0]; F[1] += f[1]; F[2] += f[2]; M[0] += tq[0]; M[1] += tq[1]; M[2] += tq[2] - m.dir * rho * rt.kQ * fQ * w * w * this.health[i]; spin += m.dir * w * rt.J;
       if (this.health[i] < 1 && w > 100) { const k = 0.04 * T * Math.sin(this.t * w); M[0] += k * b.frame.arm; M[1] += k * b.frame.arm; }
     }
-    this.vrs = vrs;
+    this.vrs = vrs; this.load = load;
     M[0] -= this.om[1] * spin; M[1] += this.om[0] * spin; // gyroscopic pull of the rotors
     const sp = V.len(va); for (let i = 0; i < 3; i++) F[i] -= 0.5 * rho * b.cda[i] * sp * va[i];
     for (let i = 0; i < 3; i++) M[i] -= 0.5 * rho * b.cda[2] * b.frame.arm ** 3 * Math.abs(this.om[i]) * this.om[i];
     // battery
     if (b.bat) {
-      const aux = (this.auxW + (this.lightOn && b.has.light ? P.PARTS.light.watts : 0)) / 0.9 / Math.max(6, this.vbat); this.ibat = Ib + aux;
+      const aux = (this.auxW + (this.lightOn && b.has.light ? P.PARTS.light.watts : 0)) / 0.9 / Math.max(b.bat.cells * 2.5, this.vbat); this.ibat = Ib + aux;
       this.soc = Math.max(0, this.soc - this.ibat * dt / 3600 / (b.bat.mah / 1000)); this.used += this.ibat * dt / 3.6;
       const v = b.bat.cells * ocv(b.bat.chem, this.soc) - this.ibat * b.bat.r * (1 + 0.4 * Math.max(0, (15 - this.env.temperature) / 25)); this.vbat += (Math.max(0, v) - this.vbat) * Math.min(1, dt / 0.004);
       if (this.armed && this.soc < 0.1 && !this.lowSaid) { this.lowSaid = true; this.say('warn', 'Battery almost empty. Landing now.'); this.mode = 'hover'; this.nav = null; this.auto = { kind: 'failsafe' }; }
